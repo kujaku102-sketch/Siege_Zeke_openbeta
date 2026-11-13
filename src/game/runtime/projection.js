@@ -1,4 +1,5 @@
 import { executionCost } from '../engine.js';
+import { committedRecord, freezeDeep } from './basis.js';
 import { createRuntimeReadContext, runtimeReadIdentityIndex } from './read-context.js';
 import { queryRuntimeRead } from './query.js';
 import { createRuntimeReferenceLookup } from './references.js';
@@ -140,6 +141,20 @@ export function projectRuntimeView(engineState, referenceState, contextInput, su
       activeSeat: seats[active === 'player' ? 0 : 1], turnNumber, seats: outputSeats
     };
   });
+}
+
+// The view of a seat for an authority, made once for a state the runtime committed (see basis.js): the same state is read by the seat's
+// next query, the result of the command that made it and the event feed. What a caller gets is its own copy. An authority the runtime
+// did not commit is projected every time, as projectRuntimeView does.
+export function projectAuthorityView(authority, { matchId, viewerSeat }, readContext = null) {
+  const record = committedRecord(authority);
+  const context = { matchId, viewerSeat, revision: authority.revision };
+  if (record === null || typeof viewerSeat !== 'string') return projectRuntimeView(authority.engineState, authority.referenceState, context, readContext);
+  const known = record.views.get(viewerSeat);
+  if (known !== undefined && known.matchId === matchId) return { ok: true, value: structuredClone(known) };
+  const projected = projectRuntimeView(authority.engineState, authority.referenceState, context, readContext);
+  if (projected.ok) record.views.set(viewerSeat, freezeDeep(structuredClone(projected.value)));
+  return projected;
 }
 
 export function inspectRuntimeCard(engineState,referenceState,contextInput,cardRef,suppliedContext = null) {

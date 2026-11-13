@@ -1,4 +1,4 @@
-import { projectRuntimeView } from './projection.js';
+import { projectAuthorityView } from './projection.js';
 import { buildRequiredInput } from './required-input.js';
 
 const failure = code => ({ ok: false, error: { code } });
@@ -19,11 +19,7 @@ function eventId(receipt) {
 }
 
 export function buildRuntimePublicResult(authority, command, receipt, { retry = false } = {}) {
-  const projected = projectRuntimeView(authority.engineState, authority.referenceState, {
-    matchId: receipt.matchId,
-    viewerSeat: command.actorSeat,
-    revision: authority.revision
-  });
+  const projected = projectAuthorityView(authority, { matchId: receipt.matchId, viewerSeat: command.actorSeat });
   if (!projected.ok) return failure(`PUBLIC_RESULT_${projected.error.code}`);
   const requiredInput = buildRequiredInput(authority, command.actorSeat);
   if (!requiredInput.ok) return requiredInput;

@@ -1,4 +1,4 @@
-import { projectRuntimeView, inspectRuntimeCard } from '../game/runtime/projection.js';
+import { projectAuthorityView, inspectRuntimeCard } from '../game/runtime/projection.js';
 import { buildRequiredInput } from '../game/runtime/required-input.js';
 import { runtimeProgress } from '../game/runtime/public-result.js';
 import { buildRuntimeLegalActions } from '../game/runtime/legal-actions.js';
@@ -38,9 +38,7 @@ function portQuery(authority, binding, modePolicy = null, input = undefined) {
     inspectRef = descriptor.value;
   }
   const readContext = createRuntimeReadContext(authority.engineState);
-  const observation = projectRuntimeView(authority.engineState, authority.referenceState, {
-    matchId: binding.matchId, viewerSeat: binding.seatId, revision: authority.revision
-  }, readContext);
+  const observation = projectAuthorityView(authority, { matchId: binding.matchId, viewerSeat: binding.seatId }, readContext);
   if (!observation.ok) return failure(`PORT_QUERY_${observation.error.code}`);
   const requiredInput = buildRequiredInput(authority, binding.seatId);
   if (!requiredInput.ok) return failure(`PORT_QUERY_${requiredInput.error.code}`);

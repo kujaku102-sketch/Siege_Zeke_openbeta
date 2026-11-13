@@ -10,6 +10,7 @@ import { advanceRuntimeReferenceTransition, planRuntimeReferenceTransition } fro
 import { applyPreparedRuntimeAction, classifyPreparedRuntimeAction } from './transaction-actions.js';
 import { buildRuntimePublicResult } from './public-result.js';
 import { createRuntimeReferenceTokens } from './reference-token.js';
+import { commitAuthority } from './basis.js';
 
 const AUTHORITY_KEYS = ['metadata', 'revision', 'engineState', 'referenceState', 'journal'];
 const REFERENCE_ACTIONS = new Set([
@@ -147,6 +148,7 @@ function acceptApplied(root, context, command, beforeFrame, workingEngine) {
     metadata: structuredClone(root.metadata), revision, engineState: workingEngine,
     referenceState: advanced.value, journal: root.journal
   };
+  commitAuthority(nextAuthority);
   const publicResult = buildRuntimePublicResult(nextAuthority, command, receipt);
   if (!publicResult.ok) return publicResult;
   const recorded = recordTerminal(root.journal, context, command, {

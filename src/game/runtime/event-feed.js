@@ -1,13 +1,11 @@
-import { projectRuntimeView } from './projection.js';
+import { projectAuthorityView } from './projection.js';
 import { runtimePlanningReads } from './command-bridge.js';
 import { buildRequiredInput } from './required-input.js';
 
 // This is an output projector, not a second rules engine. Never copy an engine
 // event wholesale: its UID, target, continuation and private payload are local.
 function publicCards(authority, viewerSeat) {
-  const view = projectRuntimeView(authority.engineState, authority.referenceState, {
-    matchId: authority.metadata.matchId, viewerSeat, revision: authority.revision
-  });
+  const view = projectAuthorityView(authority, { matchId: authority.metadata.matchId, viewerSeat });
   if (!view.ok) throw new Error(view.error.code);
   const byRef = new Map();
   const visit = card => {
