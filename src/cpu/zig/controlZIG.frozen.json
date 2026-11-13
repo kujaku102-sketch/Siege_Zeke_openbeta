@@ -1,0 +1,29 @@
+{
+  "line": "controlZIG",
+  "releaseId": "controlZIG-gen3",
+  "name": "controlZIG gen3",
+  "generation": 3,
+  "learnedFor": {
+    "note": "The rules the data was played under. When the game's rules change (the first-turn draw, a card, a rule version), the data and this CPU are of the old rules: learn it again.",
+    "game": "f9d9e2bca14f75d84aa38b6c482b41d904e12d94",
+    "ruleVersion": "2.0-public-staging.20",
+    "cardVersion": "beta0.9.2-cards.16",
+    "firstTurnDraw": {
+      "first": 1,
+      "second": 2
+    }
+  },
+  "weightsDigest": "cebc14770f746ca2",
+  "module": {
+    "file": "controlZIG.mjs",
+    "sha256": "175d5c8de233c6df54f182929afdce0d1bc19e8bb0f331ca77f82e8b6dcb0861"
+  },
+  "files": {
+    "candidates.mjs": "1c094305520f029bbbe971486660dbbda4e05c427df4728ae9602468b10d62d2",
+    "features.mjs": "625967087457a6f65041b021570d37e65a458a33a32762d5921f4a13bbef8e35",
+    "loopguard.mjs": "de77984ea4db39316f5a5cb1caa4c917b22b02e96bb29baac90b9075db87a7f9",
+    "mlp.mjs": "8eece94be118548f26eff8794ba314f3f6e48949a40898f104a906efd7556a94",
+    "policy.mjs": "71f97452045b77428ed368206eda4ba4d922823b8756817d2106cdcf6f7b470e"
+  },
+  "note": "sha256 of each file with line endings read as LF. Copied unchanged by scripts/import-cpu.mjs; do not edit these files, import a new release."
+}

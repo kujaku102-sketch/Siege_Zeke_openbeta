@@ -12,7 +12,7 @@ export const DEFAULT_CPU_ID = 'simple';
 export const LOOKAHEAD_READY = true;
 
 // the order of "lighter": a CPU that is too slow on this device gives way to the next one
-export const LIGHTER = Object.freeze({ beatZIG: 'lightZIG', lightZIG: 'simple', simple: null });
+export const LIGHTER = Object.freeze({ beatZIG: 'lightZIG', controlZIG: 'lightZIG', lightZIG: 'simple', simple: null });
 
 const ENTRIES = Object.freeze([
   Object.freeze({
@@ -31,6 +31,13 @@ const ENTRIES = Object.freeze([
     description: '軽くて速いCPU。対戦から学んだ小さな学習済みモデルで、手の数値を見て選ぶ。',
     learnedFor: Object.freeze({ ruleVersion: '2.0-public-staging.20', cardVersion: 'beta0.9.2-cards.16' }),
     load: () => import('./zig/lightZIG.mjs')
+  }),
+  // controlZIG: the lightZIG form (no reader) learned from the answers of the lookahead playing the control style. The description is a placeholder until 文豪 sets it.
+  Object.freeze({
+    id: 'controlZIG', name: 'controlZIG', learned: true, generation: 3,
+    description: '相手のカードを攻めて減らし、メモリを抑えてじっくり戦う。先は読まない。',
+    learnedFor: Object.freeze({ ruleVersion: '2.0-public-staging.20', cardVersion: 'beta0.9.2-cards.16' }),
+    load: () => import('./zig/controlZIG.mjs')
   })
 ]);
 

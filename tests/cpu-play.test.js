@@ -29,7 +29,7 @@ const steadyClock = (ms) => { let t = 0; let phase = 0; return () => { phase += 
 
 test('the catalog hands out names with a short description; the simple CPU plays by default', () => {
   const cpus = listCpus();
-  assert.deepEqual(cpus.map(entry => entry.id), ['simple', 'beatZIG', 'lightZIG']);
+  assert.deepEqual(cpus.map(entry => entry.id), ['simple', 'beatZIG', 'lightZIG', 'controlZIG']);
   for (const entry of cpus) { assert.ok(entry.name); assert.ok(entry.description.length > 0 && entry.description.length < 80); }
   const made = createCpu({});
   assert.equal(made.ok, true);
