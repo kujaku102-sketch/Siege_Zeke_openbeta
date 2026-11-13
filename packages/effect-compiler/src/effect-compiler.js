@@ -409,7 +409,7 @@ export function compileEffectText(sourceText = "", context = {}) {
   const costs = parseCosts(normalizedText);
   const clauses = splitClauses(normalizedText).map((text, index) => {
     const localKeywords = parseKeywords(text);
-    return { index, text, triggers: parseTrigger(text, localKeywords), operations: parseOperations(text, context), resultReference: parseResultReference(text), optional: /できる/.test(text), replacement: /かわりに/.test(text) };
+    return { index, text, triggers: parseTrigger(text, localKeywords), operations: parseOperations(text, context), resultReference: parseResultReference(text), optional: /できる/.test(text) || localKeywords.some((keyword) => keyword.name === "IF"), replacement: /かわりに/.test(text) };
   });
   let groupId = 0;
   for (let index = 0; index < clauses.length; index += 1) {
