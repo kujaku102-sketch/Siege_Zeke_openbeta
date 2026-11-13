@@ -41,7 +41,8 @@ export function normalizeClasses(instance) {
 
 export function hydrateCard(instance) {
   if (!cardRuntimeRoute(instance.id)) throw new Error(`Unregistered card runtime: ${instance.id}`);
-  const compiled = compileEffectText(instance.text, { category: instance.category, id: instance.id });
+  // the result for this id, category and text is made once (CARD_COMPILES), not for each card made: a card made again from the same text (a re-drawn state of the lookahead) shares it
+  const compiled = typeof instance.text === "string" || instance.text === undefined ? compiledForCard(instance) : compileEffectText(instance.text, { category: instance.category, id: instance.id });
   const printedCategory = instance.printedCategory ?? instance.category;
   return normalizeLayerState({
     ...instance,
