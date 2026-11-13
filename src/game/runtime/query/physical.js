@@ -1,7 +1,10 @@
 import { STATE, dense, own, playerId, reject } from './guards.js';
 
 // The validated index chooses storage. This resolver does not discover or repair it.
-export function resolvePhysical(state, entries, entry, seats) {
+export function resolvePhysical(state, entries, entry, seats, physical = null) {
+  // a card of a zone (or mounted on one) is in the map the read made once; one in flight is found by its storage key below
+  const walked = physical?.get(entry.identity.instanceId);
+  if (walked) return walked;
   const chain = [];
   while (entry.location.kind === 'mounted') {
     chain.push(entry.location.order);

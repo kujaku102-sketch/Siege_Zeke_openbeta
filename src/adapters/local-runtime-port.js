@@ -5,6 +5,7 @@ import { buildRuntimeLegalActions } from '../game/runtime/legal-actions.js';
 import { buildRuntimeActionBlocks } from '../game/runtime/action-blocks.js';
 import { queryRuntimeAction } from '../game/runtime/action-planning.js';
 import { createRuntimeReadContext } from '../game/runtime/read-context.js';
+import { committedRecord } from '../game/runtime/basis.js';
 import { submitRuntimeCommand } from '../game/runtime/transaction.js';
 import { projectRuntimeEventBatch } from '../game/runtime/event-feed.js';
 import { makeBoundCommand, validatePortBinding, validateStatusView } from './port-contract.js';
@@ -37,7 +38,8 @@ function portQuery(authority, binding, modePolicy = null, input = undefined) {
     if (!descriptor?.enumerable || !Object.hasOwn(descriptor,'value') || typeof descriptor.value !== 'string' || !/^r:[0-9a-f]{32}$/.test(descriptor.value)) return failure('INVALID_QUERY_INPUT');
     inspectRef = descriptor.value;
   }
-  const readContext = createRuntimeReadContext(authority.engineState);
+  // for an authority the runtime committed, the read starts from the index and the cards it made with it
+  const readContext = createRuntimeReadContext(authority.engineState, committedRecord(authority));
   const observation = projectAuthorityView(authority, { matchId: binding.matchId, viewerSeat: binding.seatId }, readContext);
   if (!observation.ok) return failure(`PORT_QUERY_${observation.error.code}`);
   const requiredInput = buildRequiredInput(authority, binding.seatId);

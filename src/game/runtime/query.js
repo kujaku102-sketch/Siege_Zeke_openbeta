@@ -1,6 +1,6 @@
 import { getMaxMemory, enabledSymbols, executionCost, cardAtk, cardMaxStr, cardCurrentStr, cardHasKeyword } from '../engine.js';
 import { buildRuntimeIdentityIndex } from './bridge.js';
-import { runtimeReadIdentityIndex } from './read-context.js';
+import { runtimeReadIdentityIndex, runtimeReadPhysical } from './read-context.js';
 import { runtimeComponentRows } from '../../data/component-rows.js';
 import { cardState, componentView, definition } from './query/card-view.js';
 import { computationView } from './query/computation-view.js';
@@ -48,7 +48,7 @@ function runtimeCardBatch(engineState, identities, names, shared = null) {
   const values = identities.map(identity => {
     const entry = entries.get(identity.instanceId);
     if (!entry) reject('UNKNOWN_INSTANCE');
-    const original = resolvePhysical(engineState, entries, entry, seats);
+    const original = resolvePhysical(engineState, entries, entry, seats, shared?.physical ?? null);
     const physicalIdentity = own(original, 'identity');
     if (own(physicalIdentity, 'matchId') !== identity.matchId || own(physicalIdentity, 'instanceId') !== identity.instanceId) reject(STATE);
     const card = view.copyCard(original);
@@ -80,13 +80,19 @@ export function queryRuntimeCards(engineState, args) {
 }
 
 export function queryRuntimeLocations(engineState) {
+  return buildRuntimeLocations(engineState);
+}
+
+// The same frame, from an identity index and the cards by instance id the caller already has for this very engine state (the transaction has
+// them for the state it just made); without them each is worked out here.
+export function buildRuntimeLocations(engineState, { built: known = null, physical: walked = null } = {}) {
   return envelope(() => {
-    const built = buildRuntimeIdentityIndex(engineState);
+    const built = known ?? buildRuntimeIdentityIndex(engineState);
     if (!built.ok) return built;
     const seats = dense(own(own(engineState, 'runtimeContext'), 'seatIds'));
     const entries = new Map(built.value.entries.map(entry => [entry.identity.instanceId, entry]));
     const cards = built.value.entries.map(entry => {
-      const physical = resolvePhysical(engineState, entries, entry, seats);
+      const physical = resolvePhysical(engineState, entries, entry, seats, walked);
       const faceDown = own(physical, 'faceDown');
       if (typeof faceDown !== 'boolean') reject(STATE);
       return { identity: { ...entry.identity }, ownerSeat: entry.ownerSeat, controllerSeat: entry.controllerSeat,
@@ -104,7 +110,7 @@ export function queryRuntimeRead(engineState, args, readContext = null) {
     const built = runtimeReadIdentityIndex(engineState, readContext);
     if (!built.ok) return built;
     const view = computationView(engineState);
-    const cards = runtimeCardBatch(engineState, identities, names, { built, view });
+    const cards = runtimeCardBatch(engineState, identities, names, { built, view, physical: runtimeReadPhysical(engineState, readContext) });
     if (!cards.ok) return cards;
     const seatIds = dense(own(own(engineState, 'runtimeContext'), 'seatIds'));
     const seats = seatIds.map((seatId, index) => {

@@ -1,6 +1,7 @@
 import { INPUT, INVALID_REF, ReferenceError, TRANSITION, dense, exact, identity, nonempty, reject } from './references/guards.js';
 import { frameData, scope, stateData, tracking } from './references/frame-state.js';
 import { allocate, newTokens, transitionPlan } from './references/transition.js';
+import { isSealed } from './checked.js';
 
 function envelope(action) {
   try { return { ok: true, value: action() }; }
@@ -41,11 +42,11 @@ export function advanceRuntimeReferenceState(inputState, args) {
     const supplied = newTokens(input.newRefs);
     const invalidIds = new Set(invalidated.map(ref => ref.instanceId));
     const tracked = tracking(frame);
-    state.entries = state.entries.filter(entry => {
+    const kept = state.entries.filter(entry => {
       const card = tracked.cards.get(entry.identity.instanceId);
       return !invalidIds.has(entry.identity.instanceId) && card && tracked.trackable(card, entry.viewerSeat);
     });
-    return allocate(state, frame, tracked, supplied);
+    return allocate({ ...state, entries: kept }, frame, tracked, supplied);
   });
 }
 export function planRuntimeReferenceTransition(inputState, args) {
@@ -95,8 +96,27 @@ export function lookupRuntimeCardReference(state, args) {
   return envelope(() => ({ identity: { ...lookupInput(state, args, false).identity } }));
 }
 
+// A lookup is a function of the state, the frame and the seat; for a sealed state and frame it is made once.
+const LOOKUPS = new WeakMap();
+
 // Validate the complete scope once, then resolve only within this detached read.
 export function createRuntimeReferenceLookup(inputState, inputFrame, viewerSeat) {
+  const cacheable = isSealed('state', inputState) && isSealed('frame', inputFrame) && typeof viewerSeat === 'string';
+  if (cacheable) {
+    const known = LOOKUPS.get(inputState)?.get(inputFrame)?.get(viewerSeat);
+    if (known) return known;
+  }
+  const made = buildReferenceLookup(inputState, inputFrame, viewerSeat);
+  if (cacheable && made.ok) {
+    if (!LOOKUPS.has(inputState)) LOOKUPS.set(inputState, new WeakMap());
+    const byFrame = LOOKUPS.get(inputState);
+    if (!byFrame.has(inputFrame)) byFrame.set(inputFrame, new Map());
+    byFrame.get(inputFrame).set(viewerSeat, made);
+  }
+  return made;
+}
+
+function buildReferenceLookup(inputState, inputFrame, viewerSeat) {
   return envelope(() => {
     const state = stateData(inputState);
     const frame = frameData(inputFrame);

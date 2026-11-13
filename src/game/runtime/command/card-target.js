@@ -1,4 +1,6 @@
 import { buildRuntimeIdentityIndex } from '../bridge.js';
+import { committedFor } from '../basis.js';
+import { isSealed } from '../checked.js';
 import { findIdentityEntry } from '../identity.js';
 import { lookupRuntimeCardReference } from '../references.js';
 import { sameSeats, seatIds } from './authority-data.js';
@@ -57,23 +59,37 @@ export function physicalCardMap(engineState) {
   return cards;
 }
 
+// The index, the cards and the frame of an engine state the runtime committed, with the reference state it was committed with (sealed): from when it
+// was made. Their content is what the three reads below would find, so only the checks that depend on the caller's metadata are made again.
+function committedReads(engineState, referenceInput, metadata) {
+  const known = committedFor(engineState, referenceInput);
+  if (!known?.index || !known.frame || !known.physical || !isSealed('state', referenceInput)) return null;
+  if (referenceInput.matchId !== metadata.matchId || !sameSeats(referenceInput.seatIds, metadata.seatIds)) reject('INVALID_AUTHORITY');
+  return { refs: referenceInput, built: known.index, cards: known.physical, frame: known.frame };
+}
+
 export function currentReferencedCard(engineState, referenceInput, cardRef, metadata, actorSeat) {
-  const refs = runtimeReferenceState(referenceInput, metadata);
-  const built = buildRuntimeIdentityIndex(engineState);
-  if (!built.ok) reject('INVALID_AUTHORITY');
-  const cards = physicalCardMap(engineState);
-  const frameCards = built.value.entries.map(entry => {
-    const card = cards.get(entry.identity.instanceId);
-    if (!card) reject('INVALID_AUTHORITY');
-    const faceDown = own(card, 'faceDown', 'INVALID_AUTHORITY');
-    if (typeof faceDown !== 'boolean') reject('INVALID_AUTHORITY');
-    return {
-      identity: { ...entry.identity }, ownerSeat: entry.ownerSeat, controllerSeat: entry.controllerSeat,
-      location: entry.location.kind === 'mounted'
-        ? { ...entry.location, host: { ...entry.location.host } } : { ...entry.location }, faceDown
-    };
-  });
-  const frame = { matchId: built.value.matchId, seatIds: [...metadata.seatIds], cards: frameCards };
+  const committed = committedReads(engineState, referenceInput, metadata);
+  let refs, built, cards, frame;
+  if (committed) ({ refs, built, cards, frame } = committed);
+  else {
+    refs = runtimeReferenceState(referenceInput, metadata);
+    built = buildRuntimeIdentityIndex(engineState);
+    if (!built.ok) reject('INVALID_AUTHORITY');
+    cards = physicalCardMap(engineState);
+    const frameCards = built.value.entries.map(entry => {
+      const card = cards.get(entry.identity.instanceId);
+      if (!card) reject('INVALID_AUTHORITY');
+      const faceDown = own(card, 'faceDown', 'INVALID_AUTHORITY');
+      if (typeof faceDown !== 'boolean') reject('INVALID_AUTHORITY');
+      return {
+        identity: { ...entry.identity }, ownerSeat: entry.ownerSeat, controllerSeat: entry.controllerSeat,
+        location: entry.location.kind === 'mounted'
+          ? { ...entry.location, host: { ...entry.location.host } } : { ...entry.location }, faceDown
+      };
+    });
+    frame = { matchId: built.value.matchId, seatIds: [...metadata.seatIds], cards: frameCards };
+  }
   const found = lookupRuntimeCardReference(refs, {
     frame, matchId: metadata.matchId, viewerSeat: actorSeat, cardRef
   });
@@ -81,9 +97,17 @@ export function currentReferencedCard(engineState, referenceInput, cardRef, meta
     if (found.error.code === 'REF_INVALID_REFERENCE') reject('ACTION_NOT_ALLOWED');
     reject('INVALID_AUTHORITY');
   }
-  const indexed = findIdentityEntry(built.value, found.value.identity);
-  if (!indexed.ok || !indexed.value) reject('INVALID_AUTHORITY');
-  const entry = indexed.value;
+  let entry;
+  if (committed) {
+    // the index is the one made with the engine state (read in full then): its entry for the identity, as findIdentityEntry would return it
+    if (found.value.identity.matchId !== built.value.matchId) reject('INVALID_AUTHORITY');
+    entry = built.value.entries.find(item => item.identity.instanceId === found.value.identity.instanceId);
+    if (!entry) reject('INVALID_AUTHORITY');
+  } else {
+    const indexed = findIdentityEntry(built.value, found.value.identity);
+    if (!indexed.ok || !indexed.value) reject('INVALID_AUTHORITY');
+    entry = indexed.value;
+  }
   const instanceId = entry.identity.instanceId;
   const card = cards.get(instanceId);
   if (!card) reject('INVALID_AUTHORITY');

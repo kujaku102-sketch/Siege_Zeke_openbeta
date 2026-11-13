@@ -1,5 +1,6 @@
 import { INPUT, TRANSITION, dense, reject, token } from './guards.js';
 import { frameData, scope, stateData, tracking } from './frame-state.js';
+import { isSealed } from '../checked.js';
 
 export function newTokens(input) {
   const result = dense(input, INPUT);
@@ -31,7 +32,19 @@ function trackablePairs(frame, tracked) {
   }
   return pairs;
 }
+// The plan of a transition between two sealed frames over a sealed state is made once: the command's planning and its advance ask for the same one.
+const PLANS = new WeakMap();
 export function transitionPlan(inputState, beforeInput, afterInput) {
+  if (!(isSealed('state', inputState) && isSealed('frame', beforeInput) && isSealed('frame', afterInput))) return planTransition(inputState, beforeInput, afterInput);
+  let byBefore = PLANS.get(inputState);
+  if (!byBefore) PLANS.set(inputState, byBefore = new WeakMap());
+  let byAfter = byBefore.get(beforeInput);
+  if (!byAfter) byBefore.set(beforeInput, byAfter = new WeakMap());
+  let plan = byAfter.get(afterInput);
+  if (!plan) byAfter.set(afterInput, plan = planTransition(inputState, beforeInput, afterInput));
+  return plan;
+}
+function planTransition(inputState, beforeInput, afterInput) {
   const state = stateData(inputState);
   const beforeFrame = frameData(beforeInput);
   const afterFrame = frameData(afterInput);

@@ -1,6 +1,7 @@
 import { findCard } from '../../engine.js';
 import { CARD_LIBRARY } from '../../../data/cards.js';
 import { buildRuntimeIdentityIndex } from '../bridge.js';
+import { committedFor } from '../basis.js';
 import { buildRuntimeReferenceFrame } from '../reference-frame.js';
 import { createRuntimeReferenceLookup } from '../references.js';
 import { optionId } from './shared.js';
@@ -9,7 +10,13 @@ import { optionId } from './shared.js';
 // state are built on the first uid and kept for the rest: one engine state, one build.
 export function cardReferenceResolver(engineState, referenceState, metadata, viewerSeat) {
   let basis;
+  // An engine state the runtime committed (with this reference state) has its index and frame from when it was made; the lookup for the seat is made once.
+  const known = committedFor(engineState, referenceState);
   const build = () => {
+    if (known?.index && known.frame) {
+      const lookup = createRuntimeReferenceLookup(referenceState, known.frame, viewerSeat);
+      return lookup.ok ? { entries: known.index.value.entries, lookup: lookup.value } : null;
+    }
     const index = buildRuntimeIdentityIndex(engineState);
     if (!index.ok) return null;
     const frame = buildRuntimeReferenceFrame(engineState);

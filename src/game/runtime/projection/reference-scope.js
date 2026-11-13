@@ -1,4 +1,5 @@
 import { INPUT, SCOPE, STATE, ZONES, dense, exact, integer, nonempty, own, reject, seatIds, serial, token } from './guards.js';
+import { isSealed } from '../checked.js';
 
 export function contextData(input) {
   const value = exact(input, ['matchId', 'viewerSeat', 'revision'], INPUT);
@@ -8,6 +9,7 @@ export function contextData(input) {
 }
 
 export function referenceHeader(input) {
+  if (isSealed('state', input)) return input;
   const value = exact(input, ['matchId', 'seatIds', 'issuedRefs', 'entries'], STATE);
   if (!nonempty(value.matchId)) reject(STATE);
   value.seatIds = seatIds(value.seatIds);
@@ -71,8 +73,10 @@ export function copyLocation(input) {
 export function readIdentity(card) { return copyIdentity(own(card, 'identity')); }
 
 export function mapReferenceScope(referenceState, frame) {
-  const header = referenceHeader(referenceState);
+  // a reference state the runtime sealed has been read in full already
+  const known = isSealed('state', referenceState);
+  const header = known ? referenceState : referenceHeader(referenceState);
   if (header.matchId !== frame.matchId || header.seatIds.some((seat, index) => seat !== frame.seatIds[index])) reject(SCOPE);
-  validateReferenceState(header);
+  if (!known) validateReferenceState(header);
   return header;
 }

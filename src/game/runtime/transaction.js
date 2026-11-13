@@ -5,12 +5,15 @@ import { runtimePlanningReads } from './command-bridge.js';
 import { CommandBridgeError } from './command/common.js';
 import { SafeReadError } from './safe-read.js';
 import { MATCH_MODES } from './modes.js';
-import { buildRuntimeReferenceFrame } from './reference-frame.js';
+import { buildRuntimeIdentityIndex } from './bridge.js';
+import { buildRuntimeLocations } from './query.js';
+import { walkCards } from './read-context.js';
+import { freezeDeep, seal, isSealed } from './checked.js';
 import { advanceRuntimeReferenceTransition, planRuntimeReferenceTransition } from './references.js';
 import { applyPreparedRuntimeAction, classifyPreparedRuntimeAction } from './transaction-actions.js';
 import { buildRuntimePublicResult } from './public-result.js';
 import { createRuntimeReferenceTokens } from './reference-token.js';
-import { commitAuthority } from './basis.js';
+import { commitAuthority, committedRecord } from './basis.js';
 
 const AUTHORITY_KEYS = ['metadata', 'revision', 'engineState', 'referenceState', 'journal'];
 const REFERENCE_ACTIONS = new Set([
@@ -114,30 +117,53 @@ function issuedReferenceSet(referenceState) {
 }
 
 function opaqueReferences(count, referenceState) {
+  // a reference state the runtime sealed has been read in full: with nothing to issue there is nothing to check it for, and its issued list is already checked
+  if (isSealed('state', referenceState)) {
+    if (count === 0) return [];
+    const generated = createRuntimeReferenceTokens({ count, issuedRefs: referenceState.issuedRefs });
+    if (!generated.ok) fail(generated.error.code);
+    return generated.value;
+  }
   const generated = createRuntimeReferenceTokens({ count, issuedRefs: [...issuedReferenceSet(referenceState)] });
   if (!generated.ok) fail(generated.error.code);
   return generated.value;
 }
 
-function baseline(root) {
-  const frame = buildRuntimeReferenceFrame(root.engineState);
+// The reference frame of an engine state, made together with the identity index and the cards by instance id it comes from. The frame is sealed
+// (nothing can change it, so the readers of references do not read it again); the index is frozen.
+function framed(engineState) {
+  const index = buildRuntimeIdentityIndex(engineState);
+  if (!index.ok) return index;
+  const physical = walkCards(engineState);
+  const frame = buildRuntimeLocations(engineState, { built: index, physical });
   if (!frame.ok) return frame;
-  const planned = planRuntimeReferenceTransition(root.referenceState, { beforeFrame: frame.value, afterFrame: frame.value });
+  return { ok: true, value: { frame: seal('frame', frame.value), index: freezeDeep(index), physical } };
+}
+
+// The frame the command starts from. An authority this module returned (committed) has it from when it was made, and the references were advanced to
+// it then: nothing is worked out again. Any other authority is checked here: its references must be exactly those of its engine state.
+function baseline(root) {
+  const known = committedRecord(root);
+  if (known?.frame) return { ok: true, value: known.frame };
+  const made = framed(root.engineState);
+  if (!made.ok) return made;
+  const planned = planRuntimeReferenceTransition(root.referenceState, { beforeFrame: made.value.frame, afterFrame: made.value.frame });
   if (!planned.ok || planned.value.invalidatedIdentities.length || planned.value.newRefCount) return failure('INVALID_AUTHORITY');
-  return { ok: true, value: frame.value };
+  return { ok: true, value: made.value.frame };
 }
 
 // The accepted end of a command: the references follow the changed engine, the revision advances, the receipt is
 // recorded in the journal. `before` is the reference frame of the engine the command started from.
 function acceptApplied(root, context, command, beforeFrame, workingEngine) {
-  const after = buildRuntimeReferenceFrame(workingEngine);
-  if (!after.ok) return after;
+  const made = framed(workingEngine);
+  if (!made.ok) return made;
+  const after = made.value.frame;
   const planned = planRuntimeReferenceTransition(root.referenceState, {
-    beforeFrame, afterFrame: after.value
+    beforeFrame, afterFrame: after
   });
   if (!planned.ok) return planned;
   const advanced = advanceRuntimeReferenceTransition(root.referenceState, {
-    beforeFrame, afterFrame: after.value,
+    beforeFrame, afterFrame: after,
     newRefs: opaqueReferences(planned.value.newRefCount, root.referenceState)
   });
   if (!advanced.ok) return advanced;
@@ -146,9 +172,9 @@ function acceptApplied(root, context, command, beforeFrame, workingEngine) {
   const receipt = terminalReceipt(command, 'accepted', revision, 'ACCEPTED');
   const nextAuthority = {
     metadata: structuredClone(root.metadata), revision, engineState: workingEngine,
-    referenceState: advanced.value, journal: root.journal
+    referenceState: seal('state', advanced.value), journal: root.journal
   };
-  commitAuthority(nextAuthority);
+  commitAuthority(nextAuthority, { index: made.value.index, frame: after, physical: made.value.physical });
   const publicResult = buildRuntimePublicResult(nextAuthority, command, receipt);
   if (!publicResult.ok) return publicResult;
   const recorded = recordTerminal(root.journal, context, command, {

@@ -60,18 +60,34 @@ function copyPublicLocation(entry, refForIdentity) {
   reject(STATE);
 }
 
-export function cardValue(engineState, referenceState, context, frame, entry, card, refForIdentity, dynamicsById) {
+// What cardValue asks of a frame for every card, made once per frame: the cards by instance id, and the cards mounted on each host in order.
+const FRAME_INDEXES = new WeakMap();
+function frameIndex(frame) {
+  let index = FRAME_INDEXES.get(frame);
+  if (index) return index;
+  const entryMap = new Map(frame.cards.map(item => [item.identity.instanceId, item]));
+  const mountedOn = new Map();
+  for (const item of frame.cards) {
+    if (item.location.kind !== 'mounted') continue;
+    const host = item.location.host.instanceId;
+    if (!mountedOn.has(host)) mountedOn.set(host, []);
+    mountedOn.get(host).push(item);
+  }
+  for (const list of mountedOn.values()) list.sort((a, b) => a.location.order - b.location.order);
+  FRAME_INDEXES.set(frame, index = { entryMap, mountedOn });
+  return index;
+}
+
+export function cardValue(engineState, referenceState, context, frame, entry, card, refForIdentity, dynamicsById, walked = null) {
   const cardRef = refForIdentity(entry.identity.instanceId);
   const mounted = [];
-  const children = frame.cards.filter(child => child.location.kind === 'mounted'
-    && child.location.host.instanceId === entry.identity.instanceId)
-    .sort((a, b) => a.location.order - b.location.order);
-  const entryMap = new Map(frame.cards.map(item => [item.identity.instanceId, item]));
+  const { entryMap, mountedOn } = frameIndex(frame);
+  const children = mountedOn.get(entry.identity.instanceId) ?? [];
   for (const child of children) {
     if (child.faceDown) continue;
     const physical = resolvePhysical(engineState, entryMap,
-      { identity: child.identity, location: child.location }, frame.seatIds);
-    const value = cardValue(engineState, referenceState, context, frame, child, physical, refForIdentity, dynamicsById);
+      { identity: child.identity, location: child.location }, frame.seatIds, walked);
+    const value = cardValue(engineState, referenceState, context, frame, child, physical, refForIdentity, dynamicsById, walked);
     mounted.push(value);
   }
   const dynamics = publicDynamics(dynamicsById, entry);

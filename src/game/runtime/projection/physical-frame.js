@@ -7,7 +7,9 @@ export function playerId(seats, seat) {
   return index === 0 ? 'player' : 'ai';
 }
 
-export function resolvePhysical(engineState, entries, entry, seats) {
+export function resolvePhysical(engineState, entries, entry, seats, physical = null) {
+  const walked = physical?.get(entry.identity.instanceId);
+  if (walked) return walked;
   let current = entry;
   const ancestors = [];
   while (current.location.kind === 'mounted') {
@@ -48,10 +50,10 @@ export function resolvePhysical(engineState, entries, entry, seats) {
   return card;
 }
 
-export function frameFor(engineState, built, seats) {
+export function frameFor(engineState, built, seats, walked = null) {
   const entries = new Map(built.value.entries.map(entry => [entry.identity.instanceId, entry]));
   const cards = built.value.entries.map(entry => {
-    const physical = resolvePhysical(engineState, entries, entry, seats);
+    const physical = resolvePhysical(engineState, entries, entry, seats, walked);
     const faceDown = own(physical, 'faceDown', true);
     if (faceDown !== MISSING && typeof faceDown !== 'boolean') reject(STATE);
     return {

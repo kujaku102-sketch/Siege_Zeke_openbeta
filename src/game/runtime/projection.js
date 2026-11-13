@@ -1,6 +1,6 @@
 import { executionCost } from '../engine.js';
-import { committedRecord, freezeDeep } from './basis.js';
-import { createRuntimeReadContext, runtimeReadIdentityIndex } from './read-context.js';
+import { committedFor, committedRecord, freezeDeep } from './basis.js';
+import { createRuntimeReadContext, runtimeReadIdentityIndex, runtimeReadPhysical } from './read-context.js';
 import { queryRuntimeRead } from './query.js';
 import { createRuntimeReferenceLookup } from './references.js';
 import { cardForCost, safeCostView } from './projection/cost-view.js';
@@ -37,7 +37,9 @@ export function projectRuntimeView(engineState, referenceState, contextInput, su
     const built = runtimeReadIdentityIndex(engineState, readContext);
     if (!built.ok) reject(STATE);
     if (built.value.matchId !== context.matchId) reject(STATE);
-    const frame = frameFor(engineState, built, seats);
+    const walked = runtimeReadPhysical(engineState, readContext);
+    // an engine state the runtime committed has its frame (sealed) from when it was made; any other gets one made here
+    const frame = committedFor(engineState, referenceState)?.frame ?? frameFor(engineState, built, seats, walked);
     const references = mapReferenceScope(referenceState, frame);
     const referenceLookup = createRuntimeReferenceLookup(references, frame, context.viewerSeat);
     if (!referenceLookup.ok) reject(STATE);
@@ -83,7 +85,7 @@ export function projectRuntimeView(engineState, referenceState, contextInput, su
           const entry = entries.get(identity.instanceId);
           if (!entry || entry.location.kind !== 'zone' || entry.location.zone !== 'hand'
             || entry.location.seatId !== seat) reject(STATE);
-          const value = cardValue(engineState, references, context, frame, entry, card, refForIdentity, dynamicsById);
+          const value = cardValue(engineState, references, context, frame, entry, card, refForIdentity, dynamicsById, walked);
           if (value.computed.currentCost !== finite(executionCost(cardForCost(card), costView, viewer))) reject(STATE);
           return value;
         })
@@ -104,11 +106,11 @@ export function projectRuntimeView(engineState, referenceState, contextInput, su
             };
             // a face-down card of the viewer's own is known to the viewer (rulebook: its controller may always look at it): the printed card is there; the other side's stays hidden
             if (entry.controllerSeat !== context.viewerSeat) return hidden;
-            const physical = resolvePhysical(engineState, entries, entries.get(entry.identity.instanceId), seats);
+            const physical = resolvePhysical(engineState, entries, entries.get(entry.identity.instanceId), seats, walked);
             return { ...hidden, definition: definition(own(physical, 'id')) };
           }
-          const physical = resolvePhysical(engineState, entries, entries.get(entry.identity.instanceId), seats);
-          return cardValue(engineState, references, context, frame, entry, physical, refForIdentity, dynamicsById);
+          const physical = resolvePhysical(engineState, entries, entries.get(entry.identity.instanceId), seats, walked);
+          return cardValue(engineState, references, context, frame, entry, physical, refForIdentity, dynamicsById, walked);
         });
       };
       const faceUpZoneCards = zone => zones[zone].flatMap(card => {
@@ -118,7 +120,7 @@ export function projectRuntimeView(engineState, referenceState, contextInput, su
         const identity = readIdentity(card);
         const entry = entries.get(identity.instanceId);
         if (!entry || entry.location.kind !== 'zone' || entry.location.seatId !== seat || entry.location.zone !== zone) reject(STATE);
-        return [cardValue(engineState, references, context, frame, entry, card, refForIdentity, dynamicsById)];
+        return [cardValue(engineState, references, context, frame, entry, card, refForIdentity, dynamicsById, walked)];
       });
       outputSeats.push({
         seatId: seat, user: publicUser(player), fortressStr: seatSummary.fortressStr,
@@ -146,15 +148,19 @@ export function projectRuntimeView(engineState, referenceState, contextInput, su
 // The view of a seat for an authority, made once for a state the runtime committed (see basis.js): the same state is read by the seat's
 // next query, the result of the command that made it and the event feed. What a caller gets is its own copy. An authority the runtime
 // did not commit is projected every time, as projectRuntimeView does.
-export function projectAuthorityView(authority, { matchId, viewerSeat }, readContext = null) {
+// `shared`: the caller only reads the view (and copies what it keeps of it): it gets the frozen view itself, not a copy.
+export function projectAuthorityView(authority, { matchId, viewerSeat }, readContext = null, { shared = false } = {}) {
   const record = committedRecord(authority);
   const context = { matchId, viewerSeat, revision: authority.revision };
   if (record === null || typeof viewerSeat !== 'string') return projectRuntimeView(authority.engineState, authority.referenceState, context, readContext);
   const known = record.views.get(viewerSeat);
-  if (known !== undefined && known.matchId === matchId) return { ok: true, value: structuredClone(known) };
-  const projected = projectRuntimeView(authority.engineState, authority.referenceState, context, readContext);
-  if (projected.ok) record.views.set(viewerSeat, freezeDeep(structuredClone(projected.value)));
-  return projected;
+  if (known !== undefined && known.matchId === matchId) return { ok: true, value: shared ? known : structuredClone(known) };
+  const projected = projectRuntimeView(authority.engineState, authority.referenceState, context,
+    readContext ?? createRuntimeReadContext(authority.engineState, record));
+  if (!projected.ok) return projected;
+  const master = freezeDeep(structuredClone(projected.value));
+  record.views.set(viewerSeat, master);
+  return shared ? { ok: true, value: master } : projected;
 }
 
 export function inspectRuntimeCard(engineState,referenceState,contextInput,cardRef,suppliedContext = null) {
@@ -165,7 +171,7 @@ export function inspectRuntimeCard(engineState,referenceState,contextInput,cardR
     if (!built.ok) reject(STATE);
     const seats = seatIds(own(own(engineState,'runtimeContext'),'seatIds'));
     if (built.value.matchId !== context.matchId || !seats.includes(context.viewerSeat)) reject(SCOPE);
-    const frame = frameFor(engineState,built,seats), references = mapReferenceScope(referenceState,frame);
+    const frame = committedFor(engineState,referenceState)?.frame ?? frameFor(engineState,built,seats), references = mapReferenceScope(referenceState,frame);
     const lookup = createRuntimeReferenceLookup(references,frame,context.viewerSeat);
     if (!lookup.ok) reject(STATE);
     const identity = lookup.value.lookup(cardRef);

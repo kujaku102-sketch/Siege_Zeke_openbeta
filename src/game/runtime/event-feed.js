@@ -1,11 +1,16 @@
 import { projectAuthorityView } from './projection.js';
+import { committedRecord } from './basis.js';
 import { runtimePlanningReads } from './command-bridge.js';
 import { buildRequiredInput } from './required-input.js';
 
 // This is an output projector, not a second rules engine. Never copy an engine
 // event wholesale: its UID, target, continuation and private payload are local.
+// The cards of an authority by instance id: from when the runtime committed it, or worked out now.
+const physicalCards = authority => committedRecord(authority)?.physical ?? runtimePlanningReads.physicalCardMap(authority.engineState);
+
 function publicCards(authority, viewerSeat) {
-  const view = projectAuthorityView(authority, { matchId: authority.metadata.matchId, viewerSeat });
+  // read only here, and what an event keeps of it (a location) is copied below
+  const view = projectAuthorityView(authority, { matchId: authority.metadata.matchId, viewerSeat }, null, { shared: true });
   if (!view.ok) throw new Error(view.error.code);
   const byRef = new Map();
   const visit = card => {
@@ -16,7 +21,7 @@ function publicCards(authority, viewerSeat) {
     for (const zone of ['front', 'back', 'registry', 'trash', 'ban']) seat[zone].cards.forEach(visit);
     seat.hand.cards?.forEach(visit);
   }
-  const physical = runtimePlanningReads.physicalCardMap(authority.engineState);
+  const physical = physicalCards(authority);
   const referenceEntries = new Map(authority.referenceState.entries
     .filter(item => item.viewerSeat === viewerSeat).map(item => [item.identity.instanceId, item.cardRef]));
   const byUid = new Map();
@@ -47,7 +52,7 @@ export function projectRuntimeEventBatch(before, after, command, receipt, viewer
   const sourceIdentity = before.referenceState.entries.find(entry => entry.viewerSeat === command.actorSeat
     && entry.cardRef === sourceRef)?.identity.instanceId;
   const sourceUid = sourceIdentity
-    ? runtimePlanningReads.physicalCardMap(before.engineState).get(sourceIdentity)?.uid : null;
+    ? physicalCards(before).get(sourceIdentity)?.uid : null;
   const actionSource = sourceUid ? known(sourceUid) : null;
   const events = [];
   let threadTag = {};
@@ -175,12 +180,12 @@ export function projectRuntimeEventBatch(before, after, command, receipt, viewer
     const previous = first.byUid.get(uid);
     if (!previous) {
       emit('card_moved', { source: null, target: cardSummary(card),
-        from: card.location?.zone === 'hand' ? { kind: 'unobserved' } : hiddenOrigin(card), to: card.location });
+        from: card.location?.zone === 'hand' ? { kind: 'unobserved' } : hiddenOrigin(card), to: structuredClone(card.location) });
       continue;
     }
     if (JSON.stringify(previous.location) !== JSON.stringify(card.location)) {
       emit('card_moved', { source: cardSummary(previous), target: cardSummary(card),
-        from: previous.location, to: card.location });
+        from: structuredClone(previous.location), to: structuredClone(card.location) });
     }
     if (card.faceDown || previous.faceDown) continue;
     for (const metric of ['currentAtk', 'currentStr', 'currentCost']) {
@@ -191,7 +196,7 @@ export function projectRuntimeEventBatch(before, after, command, receipt, viewer
   }
   for (const [uid, previous] of first.byUid) {
     if (!last.byUid.has(uid)) emit('card_moved', { source: cardSummary(previous), target: null,
-      from: previous.location, to: { kind: 'unobserved' } });
+      from: structuredClone(previous.location), to: { kind: 'unobserved' } });
   }
   openThread();
   const oldChoice = buildRequiredInput(before, viewerSeat);

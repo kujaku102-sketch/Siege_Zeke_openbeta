@@ -1,4 +1,5 @@
 import { findIdentityEntry } from '../identity.js';
+import { isSealed } from '../checked.js';
 import { FRAME, STATE, dense, exact, identity, nonempty, reject, seats, token } from './guards.js';
 
 function location(input) {
@@ -15,6 +16,7 @@ function location(input) {
   return result;
 }
 export function frameData(input) {
+  if (isSealed('frame', input)) return input;
   const frame = exact(input, ['matchId', 'seatIds', 'cards'], FRAME);
   if (!nonempty(frame.matchId)) reject(FRAME);
   frame.seatIds = seats(frame.seatIds, FRAME);
@@ -32,6 +34,7 @@ export function frameData(input) {
   return frame;
 }
 export function stateData(input) {
+  if (isSealed('state', input)) return input;
   const state = exact(input, ['matchId', 'seatIds', 'issuedRefs', 'entries'], STATE);
   if (!nonempty(state.matchId)) reject(STATE);
   state.seatIds = seats(state.seatIds, STATE);
@@ -56,7 +59,15 @@ export function stateData(input) {
 export function scope(state, frame, code = FRAME) {
   if (state.matchId !== frame.matchId || state.seatIds.some((seat, index) => seat !== frame.seatIds[index])) reject(code);
 }
+const TRACKINGS = new WeakMap();
+// The tracking of a sealed frame is made once (it is a function of the frame alone); any other frame gets its own.
 export function tracking(frame) {
+  if (!isSealed('frame', frame)) return buildTracking(frame);
+  let tracked = TRACKINGS.get(frame);
+  if (!tracked) TRACKINGS.set(frame, tracked = buildTracking(frame));
+  return tracked;
+}
+function buildTracking(frame) {
   const cards = new Map(frame.cards.map(card => [card.identity.instanceId, card]));
   const memo = new Map();
   function rootTrackable(card, viewer) {
