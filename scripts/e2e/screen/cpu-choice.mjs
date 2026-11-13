@@ -1,12 +1,12 @@
 // Screen check (1920x1080): the opponent CPU is chosen by name on the battle setup screen. What it checks is the product's behaviour:
-//  - the picker lists the CPUs (simple, beatZIG, lightZIG); one without weights shows 準備中, is shut and cannot be chosen;
+//  - the picker lists the CPUs (simple, beatZIG, lightZIG, controlZIG); one without weights shows 準備中, is shut and cannot be chosen;
 //  - the choice is kept (localStorage "simple-zeke.cpu") and is still the choice after the page is opened again;
 //  - when the CPU of a match gives way to a lighter one, the match screen says so: 「<理由>、相手のCPUを <元> から <先> に切り替えました。」
 //    for each reason that can be brought about from the page: device-slow-before (the device's kept hint), not-loaded (the weights file does not load),
 //    error (the learned CPU throws).
 //    A CPU judged slow during a match (the 20-decision window) is checked by tests/cpu-monitor.test.js and tests/cpu-play.test.js, with the time given: the page cannot bring it about without a test hook that anyone could use. The reasons must read differently from one another. The wording of a reason is
 //    not pinned here (it is the screen's own text); its frame and the two CPU names are.
-// A CPU without weights (準備中) is checked only when the picker offers one (none does while all three have weights).
+// A CPU without weights (準備中) is checked only when the picker offers one (none does while all four have weights).
 // "not-available" (a CPU whose weights were learned under other rules) cannot be reached from a build whose weights match its rules; it is reported as not reached.
 import { openBrowser, assertNoErrors, until, DEFAULT_VIEWPORT } from "../parts/browser.mjs";
 import { clickEntryControl } from "../parts/entry.mjs";
@@ -14,7 +14,7 @@ import { keepOpening } from "../parts/opening.mjs";
 
 const CHOICE_KEY = "simple-zeke.cpu";
 const HINT_KEY = "simple-zeke.cpu-slow";
-const EXPECTED = ["simple", "beatZIG", "lightZIG"];
+const EXPECTED = ["simple", "beatZIG", "lightZIG", "controlZIG"];
 const FRAME = /^(.+)、相手のCPUを (.+?) から (.+?) に切り替えました。$/;
 
 const { browser, base, newPage, errors } = await openBrowser();

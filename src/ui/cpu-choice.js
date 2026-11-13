@@ -9,7 +9,8 @@ export const CPU_CHOICE_KEY = 'simple-zeke.cpu';
 const SHOWN = Object.freeze([
   { id: 'simple', name: 'simple', description: '決まった順で手を選ぶ、基本のCPU。' },
   { id: 'beatZIG', name: 'beatZIG gen3', description: '攻めを重く見る。先を読んで、STR の差を広げに来る。' },
-  { id: 'lightZIG', name: 'lightZIG gen3', description: 'beatZIG の軽い版。先を読まないぶん、動きが速い。' }
+  { id: 'lightZIG', name: 'lightZIG gen3', description: 'beatZIG の軽い版。先を読まないぶん、動きが速い。' },
+  { id: 'controlZIG', name: 'controlZIG gen3', description: '相手のカードを攻めて減らし、メモリを抑えてじっくり戦う。先は読まない。' }
 ]);
 const esc = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 
