@@ -186,7 +186,9 @@ test('S03-REC-15: journal canonical payload must parse and exactly recanonicaliz
   const failure = new Error('unexpected parser failure');
   try {
     JSON.parse = () => { throw failure; };
-    assert.throws(() => classifyCommand(journal, context, baseCommand({ commandId: 'other' })), error => error === failure);
+    // a journal that comes in from outside is read in full (one this module recorded is already checked and frozen: it is not read again)
+    const fromOutside = structuredClone(journal);
+    assert.throws(() => classifyCommand(fromOutside, context, baseCommand({ commandId: 'other' })), error => error === failure);
   } finally { JSON.parse = parser; }
 });
 

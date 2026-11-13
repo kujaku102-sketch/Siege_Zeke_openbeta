@@ -1,6 +1,6 @@
 import { canonicalCommand } from './command-record/canonical.js';
 import { CommandRecordError, copyData, exact, nonempty, reject, seatList } from './command-record/guards.js';
-import { JOURNAL_VERSION, classifyData, journalData, terminalData } from './command-record/journal.js';
+import { JOURNAL_VERSION, appendEntry, classifyData, copyJournal, terminalData } from './command-record/journal.js';
 
 function envelope(action) {
   try { return { ok: true, value: action() }; }
@@ -23,7 +23,7 @@ export function canonicalizeCommand(input) {
 }
 
 export function validateCommandJournal(input) {
-  return envelope(() => copyData(journalData(input), 'INVALID_JOURNAL'));
+  return envelope(() => copyJournal(input));
 }
 
 export function classifyCommand(journal, context, command) {
@@ -38,13 +38,6 @@ export function recordTerminal(journal, context, command, terminal) {
     const result = classifyData(journal, context, command);
     if (result.kind === 'retry') reject('COMMAND_ALREADY_RECORDED');
     const receipt = terminalData(terminal, result.command, result.journal.matchId);
-    const next = copyData(result.journal, 'INVALID_JOURNAL');
-    next.entries.push({
-      commandId: result.command.commandId,
-      actorSeat: result.command.actorSeat,
-      canonicalPayload: result.canonicalPayload,
-      receipt
-    });
-    return next;
+    return appendEntry(result, receipt);
   });
 }
