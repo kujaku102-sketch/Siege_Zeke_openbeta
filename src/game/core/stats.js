@@ -97,6 +97,10 @@ export function cardHasKeyword(cardOrState, nameOrPlayerId, maybeCard = null, ma
   return cardHasPrintedOrGrantedKeyword(cardOrState, nameOrPlayerId);
 }
 
+// The areas whose face-up cards give an aura keyword, in the order they are asked in.
+const AURA_ZONES = ["front", "back"];
+
+// Asked thousands of times for one command: it makes no array of its own.
 export function cardHasRuntimeKeyword(state, playerId, card, name) {
   if (cardHasPrintedOrGrantedKeyword(card, name)) return true;
   if ((card.timedModifiers ?? []).some((item) => item.keyword === name && state.turnNumber <= item.expiresAfterTurn)) return true;
@@ -104,8 +108,9 @@ export function cardHasRuntimeKeyword(state, playerId, card, name) {
     spec.keywords.includes(name) && continuousEffectConditionMatches(state, playerId, card, spec.condition)
   )) return true;
   const player = state.players[playerId];
-  for (const [zone, providers] of Object.entries({ front: player.front, back: player.back })) {
-    for (const provider of providers.filter((item) => !item.faceDown)) {
+  for (const zone of AURA_ZONES) {
+    for (const provider of player[zone]) {
+      if (provider.faceDown) continue;
       for (const spec of auraKeywordSpecsFor(provider.id)) {
         if (spec.keyword !== name || (spec.providerZone !== "area" && spec.providerZone !== zone)) continue;
         if (spec.target === "source" && provider.uid === card.uid) return true;

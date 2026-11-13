@@ -43,12 +43,25 @@ export function runtimeRng(context) {
 
 const logCardNames = Object.values(CARD_LIBRARY).filter((card) => card?.name).sort((a, b) => b.name.length - a.name.length);
 
+// The card a log line is about: the first card (longest name first) whose name the line begins with, followed by one of the separators, or follows
+// `誘発: ` at the line's start, or is the one the line puts in 「」 before a verb of executing. Found from the line's own prefixes in the table of names,
+// not by trying every name of the library on every line.
+const LOG_NAME_SEPARATORS = new Set([":", "：", "が", "を"]);
+const LOG_TRIGGER_PREFIX = "誘発: ";
+const logCardByName = new Map();
+logCardNames.forEach((card, rank) => { if (!logCardByName.has(card.name)) logCardByName.set(card.name, { card, rank }); });
+function findLogCard(text, quoted) {
+  let best = null;
+  const consider = (name) => { const found = logCardByName.get(name); if (found && (best === null || found.rank < best.rank)) best = found; };
+  for (let at = 1; at < text.length; at += 1) if (LOG_NAME_SEPARATORS.has(text[at])) consider(text.slice(0, at));
+  if (text.startsWith(LOG_TRIGGER_PREFIX)) for (let end = LOG_TRIGGER_PREFIX.length + 1; end <= text.length; end += 1) consider(text.slice(LOG_TRIGGER_PREFIX.length, end));
+  if (quoted !== undefined) consider(quoted);
+  return best?.card;
+}
+
 function logSource(state, text, tone) {
   const quoted = text.match(/「([^」]+)」を.{0,16}(?:実行|インストール|配置|起動)/)?.[1];
-  const source = logCardNames.find((card) => text.startsWith(`${card.name}:`)
-    || text.startsWith(`${card.name}：`) || text.startsWith(`${card.name}が`)
-    || text.startsWith(`${card.name}を`) || text.startsWith(`誘発: ${card.name}`)
-    || quoted === card.name);
+  const source = findLogCard(text, quoted);
   if (!source) return { cardId: null, actor: ["action", "turn"].includes(tone) ? state.active : null };
   const ownersIn = (zones) => Object.entries(state.players ?? {}).filter(([, player]) =>
     zones.some((zone) => player[zone]?.some((card) => card.name === source.name))).map(([playerId]) => playerId);
