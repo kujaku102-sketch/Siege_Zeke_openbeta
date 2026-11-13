@@ -160,9 +160,44 @@ function legacyProjectionMeta(state, pending, metaBase) {
     owner: { kind: metaBase.ownerKind, id: ownerId, revision: 0 }, actorId: metaBase.actorId, ticket: null };
 }
 
+// The cards of a state that carry their own `compiled` (a card on a board zone, and the cards mounted on it), each once, in a fixed
+// order: the same order in a state and in its copy.
+const CLONE_ZONES = ["deck", "hand", "front", "back", "registry", "trash", "ban"];
+function cardsWithCompiled(state) {
+  const found = new Set();
+  const walk = (cards) => {
+    if (!Array.isArray(cards)) return;
+    for (const card of cards) {
+      if (card === null || typeof card !== "object" || found.has(card)) continue;
+      if (Object.hasOwn(card, "compiled")) found.add(card);
+      walk(card.mounted);
+    }
+  };
+  const players = state.players;
+  if (players !== null && typeof players === "object") {
+    for (const holder of Object.values(players)) {
+      if (holder === null || typeof holder !== "object") continue;
+      for (const zone of CLONE_ZONES) walk(holder[zone]);
+    }
+  }
+  return [...found];
+}
+
+// A copy of the state for history and for the working state of a command. The compiled effect of each card (what the effect compiler made
+// of its text) is the one part of a card that is never written to after the card is made, and it is about three quarters of a state, so
+// the copy shares it with the original instead of copying it (the same form as the lookahead's shareClone). It is taken out of the original
+// for the moment of the copy and put back; the original is as it was when this returns, or throws. A state whose cards cannot be written to
+// (a frozen authority) is not touched: it is copied whole, as before.
 export function cloneForHistory(state) {
   const rng = state.rng;
-  const copy = structuredClone({ ...state, rng: null, history: [] });
+  const cards = cardsWithCompiled(state);
+  const shared = cards.every((card) => Object.getOwnPropertyDescriptor(card, "compiled").writable === true);
+  const compiled = shared ? cards.map((card) => card.compiled) : [];
+  let copy;
+  if (shared) for (const card of cards) card.compiled = undefined;
+  try { copy = structuredClone({ ...state, rng: null, history: [] }); }
+  finally { if (shared) cards.forEach((card, index) => { card.compiled = compiled[index]; }); }
+  if (shared) cardsWithCompiled(copy).forEach((card, index) => { card.compiled = compiled[index]; });
   copy.rng = copy.runtimeContext ? runtimeRng(copy.runtimeContext) : rng;
   copy.history = [];
   return copy;
