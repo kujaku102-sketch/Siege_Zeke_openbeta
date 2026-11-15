@@ -103,7 +103,9 @@ export function createMatchSessionController(input) {
     const semanticOperations = new Map();
 
     const clientUsable = () => usable() && !disposed;
-    const adoptQuery = result => {
+    // The result of a port query becomes the seat's latest read. The port made it for this call and keeps no hold of it, so the controller keeps it as it is
+    // (the inspection, which is not kept, left out) and what a caller gets is a copy of it; a caller that wants no copy (a submit's refresh) gets none.
+    const adoptQuery = (result, copied = true) => {
       if (!result.ok) return result;
       const status = result.value?.status;
       if (status?.matchId !== metadata.matchId || status?.viewerSeat !== seatId
@@ -114,9 +116,9 @@ export function createMatchSessionController(input) {
       latestRevision = status.revision;
       latestAdoptedRevision = status.revision;
       const {inspection,...base} = result.value;
-      latestQuery = clone(base);
+      latestQuery = base;
       adoptedModeEpoch = coordinator.value.readStamp().value.modeEpoch;
-      return { ok: true, value: { ...clone(latestQuery), ...(inspection ? {inspection:clone(inspection)} : {}) } };
+      return copied ? { ok: true, value: { ...clone(base), ...(inspection ? {inspection:clone(inspection)} : {}) } } : { ok: true, value: null };
     };
 
     const implementation = {
@@ -194,7 +196,7 @@ export function createMatchSessionController(input) {
           throw error;
         }
         latestQuery = null;
-        const refreshed = adoptQuery(port.query());
+        const refreshed = adoptQuery(port.query(), false);
         if (!refreshed.ok) return refreshed;
         return clone(operation.result);
       },
