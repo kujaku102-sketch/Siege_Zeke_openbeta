@@ -21,9 +21,17 @@ export function commitAuthority(authority, known = {}) {
   const engineState = field(authority, 'engineState');
   if (engineState === null || typeof engineState !== 'object') return;
   committed.set(engineState, {
-    referenceState: field(authority, 'referenceState'), revision: field(authority, 'revision'), views: new Map(),
+    referenceState: field(authority, 'referenceState'), revision: field(authority, 'revision'), views: new Map(), planning: new Map(),
     index: known.index ?? null, frame: known.frame ?? null, physical: known.physical ?? null
   });
+}
+
+// A planning view of the engine state of a record (it does not depend on the seat), made by `make` the first time and frozen: the legal actions and the
+// action blocks of both seats read the same one. Only for a state the runtime committed; any other gets its view made for each reader.
+export function recordedPlanningView(record, name, make) {
+  let view = record.planning.get(name);
+  if (view === undefined) { view = freezeDeep(make()); record.planning.set(name, view); }
+  return view;
 }
 
 // The record of an engine state together with the reference state it was committed with, or null.

@@ -1,7 +1,7 @@
 import { createRuntimeReferenceLookup } from './references.js';
 import { runtimePlanningReads } from './command-bridge.js';
 import { runtimeReadIdentityIndex, runtimeReadPhysical } from './read-context.js';
-import { committedFor } from './basis.js';
+import { committedFor, recordedPlanningView } from './basis.js';
 
 export function createPlanningContext(authority, viewerSeat, readContext = null, allowTutorial = false) {
   const metadata = runtimePlanningReads.metadataData(authority.metadata);
@@ -33,7 +33,11 @@ export function createPlanningContext(authority, viewerSeat, readContext = null,
       return identity ? { card: cards.get(identity.instanceId), entry: entries.get(identity.instanceId) } : null;
     },
     view(name) {
-      if (!views.has(name)) views.set(name, runtimePlanningReads[`${name}PlanningView`](authority.engineState));
+      if (!views.has(name)) {
+        const make = () => runtimePlanningReads[`${name}PlanningView`](authority.engineState);
+        // the normal view of a committed state is made once for it (not once for each seat and each reader)
+        views.set(name, known && name === 'normal' ? recordedPlanningView(known, name, make) : make());
+      }
       return views.get(name);
     }
   };
