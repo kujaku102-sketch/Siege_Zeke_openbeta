@@ -23,8 +23,8 @@ function applySelection(engineState, input, adapter) {
   return result !== null && resolveCardSelection(engineState, request.continuation, result);
 }
 
-export function applyRequiredInputAction(engineState, metadata, referenceState, adapter, decline = false) {
-  const input = current({ engineState, metadata, referenceState, revision: adapter.revision });
+export function applyRequiredInputAction(engineState, metadata, referenceState, adapter, decline = false, from = engineState) {
+  const input = current({ engineState, metadata, referenceState, revision: adapter.revision, from });
   if (!input || input.playerId !== adapter.playerId) return false;
   if (decline) {
     if (!input.dto.optional) return false;

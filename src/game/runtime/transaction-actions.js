@@ -160,13 +160,13 @@ const HANDLERS = Object.freeze({
     validate: adapter => Number.isSafeInteger(adapter.revision) && adapter.revision >= 0
       && Array.isArray(adapter.optionIndexes) && adapter.optionIndexes.every(Number.isSafeInteger)
       && Array.isArray(adapter.allocation),
-    apply: (state, adapter, runtime) => applyRequiredInputAction(state, runtime.metadata, runtime.referenceState, adapter, false),
+    apply: (state, adapter, runtime) => applyRequiredInputAction(state, runtime.metadata, runtime.referenceState, adapter, false, runtime.from),
     progress: normalProgress
   },
   declineRequiredInput: {
     keys: ['engineFunction', 'playerId', 'revision'],
     validate: adapter => Number.isSafeInteger(adapter.revision) && adapter.revision >= 0,
-    apply: (state, adapter, runtime) => applyRequiredInputAction(state, runtime.metadata, runtime.referenceState, adapter, true),
+    apply: (state, adapter, runtime) => applyRequiredInputAction(state, runtime.metadata, runtime.referenceState, adapter, true, runtime.from),
     progress: normalProgress
   }
 });

@@ -8,10 +8,12 @@ import { optionId } from './shared.js';
 
 // The card reference of a uid, or null. The identity index, the reference frame and the checked reference
 // state are built on the first uid and kept for the rest: one engine state, one build.
-export function cardReferenceResolver(engineState, referenceState, metadata, viewerSeat) {
+// `from`: the engine state `engineState` was just copied from, with nothing changed since (the command that answers an input reads the input on its working copy
+// before it changes anything): if the runtime committed that one, its index and frame are the ones of `engineState`.
+export function cardReferenceResolver(engineState, referenceState, metadata, viewerSeat, from = engineState) {
   let basis;
   // An engine state the runtime committed (with this reference state) has its index and frame from when it was made; the lookup for the seat is made once.
-  const known = committedFor(engineState, referenceState);
+  const known = committedFor(from, referenceState);
   const build = () => {
     if (known?.index && known.frame) {
       const lookup = createRuntimeReferenceLookup(referenceState, known.frame, viewerSeat);
@@ -34,8 +36,8 @@ export function cardReferenceResolver(engineState, referenceState, metadata, vie
   };
 }
 
-export function cardReference(engineState, referenceState, metadata, viewerSeat, uid) {
-  return cardReferenceResolver(engineState, referenceState, metadata, viewerSeat)(uid);
+export function cardReference(engineState, referenceState, metadata, viewerSeat, uid, from = engineState) {
+  return cardReferenceResolver(engineState, referenceState, metadata, viewerSeat, from)(uid);
 }
 
 const cardPreview = definition => ({ definitionId:definition.id,name:definition.name,
@@ -44,15 +46,15 @@ const cardPreview = definition => ({ definitionId:definition.id,name:definition.
 
 // The card a placement choice is about: its reference (null while no reference frame covers it), its name and its preview.
 // The actor sees it: it came from their hand or the trash.
-export function placedCardView(engineState, referenceState, metadata, actorSeat, card) {
+export function placedCardView(engineState, referenceState, metadata, actorSeat, card, from = engineState) {
   const definition = CARD_LIBRARY[card.id];
-  return { cardRef: cardReference(engineState, referenceState, metadata, actorSeat, card.uid), label: card.name,
+  return { cardRef: cardReference(engineState, referenceState, metadata, actorSeat, card.uid, from), label: card.name,
     ...(definition ? { preview: cardPreview(definition) } : {}) };
 }
 
-export function cardOptions(engineState, referenceState, metadata, actorSeat, candidates, labels = {}, surfacePermission = false) {
+export function cardOptions(engineState, referenceState, metadata, actorSeat, candidates, labels = {}, surfacePermission = false, from = engineState) {
   const actorId = metadata.seatIds[0] === actorSeat ? 'player' : 'ai';
-  const reference = cardReferenceResolver(engineState, referenceState, metadata, actorSeat);
+  const reference = cardReferenceResolver(engineState, referenceState, metadata, actorSeat, from);
   return candidates.map((uid, index) => {
     const found = findCard(engineState, uid);
     const visible = found && (found.playerId === actorId && found.zoneName === 'hand'

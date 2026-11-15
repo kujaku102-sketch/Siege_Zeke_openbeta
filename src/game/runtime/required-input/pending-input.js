@@ -29,8 +29,8 @@ function promptInput(metadata, revision, prompt) {
   return null;
 }
 
-function pendingInput(engineState, referenceState, metadata, revision, pending) {
-  if (pending?.type === 'selection') return selectionInput(engineState, referenceState, metadata, revision, pending);
+function pendingInput(engineState, referenceState, metadata, revision, pending, from) {
+  if (pending?.type === 'selection') return selectionInput(engineState, referenceState, metadata, revision, pending, from);
   if (pending?.type === 'response-window') {
     const actorSeat = seatForPlayer(metadata, pending.playerId);
     return {
@@ -38,7 +38,7 @@ function pendingInput(engineState, referenceState, metadata, revision, pending) 
       dto: {
         choiceId: choiceId(revision, 'response-window'), kind: 'selection', presentationKey: 'response-window', actorSeat,
         optional: true, minimum: 0, maximum: 1,
-        options: cardOptions(engineState, referenceState, metadata, actorSeat, pending.candidates, pending.candidateLabels),
+        options: cardOptions(engineState, referenceState, metadata, actorSeat, pending.candidates, pending.candidateLabels, false, from),
         constraints: fixedPick(0, 1)
       }
     };
@@ -50,7 +50,7 @@ function pendingInput(engineState, referenceState, metadata, revision, pending) 
       dto: {
         choiceId: choiceId(revision, 'response-target'), kind: 'selection', presentationKey: 'response-target', actorSeat,
         optional: false, minimum: 1, maximum: 1,
-        options: cardOptions(engineState, referenceState, metadata, actorSeat, pending.validTargets),
+        options: cardOptions(engineState, referenceState, metadata, actorSeat, pending.validTargets, {}, false, from),
         constraints: fixedPick(1, 1)
       }
     };
@@ -82,7 +82,7 @@ function pendingInput(engineState, referenceState, metadata, revision, pending) 
       dto: {
         choiceId: choiceId(revision, 'placement'), kind: 'selection', presentationKey: pending.type, actorSeat,
         // The card being placed, so the chooser can see what goes on the board.
-        ...(placing ? { placing: placedCardView(engineState, referenceState, metadata, actorSeat, placing) } : {}),
+        ...(placing ? { placing: placedCardView(engineState, referenceState, metadata, actorSeat, placing, from) } : {}),
         optional: false, minimum: 1, maximum: 1,
         options: [
           ...slots.map(({ zone, slot }, index) => ({
@@ -90,7 +90,7 @@ function pendingInput(engineState, referenceState, metadata, revision, pending) 
           })),
           ...hosts.map((host, index) => ({
             optionId: optionId(slots.length + index), kind: 'destination', label: 'レイヤー配置',
-            cardRef: cardReference(engineState, referenceState, metadata, actorSeat, host.underUid)
+            cardRef: cardReference(engineState, referenceState, metadata, actorSeat, host.underUid, from)
           }))
         ],
         constraints: fixedPick(1, 1)
@@ -100,7 +100,7 @@ function pendingInput(engineState, referenceState, metadata, revision, pending) 
   return null;
 }
 
-function securityInput(engineState, referenceState, metadata, revision) {
+function securityInput(engineState, referenceState, metadata, revision, from) {
   const playerId = engineState.securityRestWindow;
   if (!['player', 'ai'].includes(playerId)) return null;
   const actorSeat = seatForPlayer(metadata, playerId);
@@ -112,15 +112,16 @@ function securityInput(engineState, referenceState, metadata, revision) {
     dto: {
       choiceId: choiceId(revision, 'security-rest'), kind: 'selection', presentationKey: 'security-rest', actorSeat,
       optional: true, minimum: 0, maximum: 1,
-      options: cardOptions(engineState, referenceState, metadata, actorSeat, candidates),
+      options: cardOptions(engineState, referenceState, metadata, actorSeat, candidates, {}, false, from),
       constraints: fixedPick(0, 1)
     }
   };
 }
 
+// `authority.from` (optional): the engine state `authority.engineState` is an unchanged copy of (see cardReferenceResolver).
 export function current(authority) {
-  const { engineState, referenceState, metadata, revision } = authority;
-  return pendingInput(engineState, referenceState, metadata, revision, engineState.pending)
+  const { engineState, referenceState, metadata, revision, from = engineState } = authority;
+  return pendingInput(engineState, referenceState, metadata, revision, engineState.pending, from)
     ?? promptInput(metadata, revision, engineState.prompt)
-    ?? securityInput(engineState, referenceState, metadata, revision);
+    ?? securityInput(engineState, referenceState, metadata, revision, from);
 }

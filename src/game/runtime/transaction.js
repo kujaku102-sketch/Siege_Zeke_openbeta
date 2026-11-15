@@ -212,8 +212,9 @@ export function submitRuntimeCommand(authority, context, command, policy = {}) {
       return recordRejection(root, context, prepared.value.command, 'UNSUPPORTED_ACTION');
     }
     const workingEngine = cloneForHistory(root.engineState);
+    // `from`: the engine state the working copy was made from (nothing changed in the copy yet)
     const applied = applyPreparedRuntimeAction(workingEngine, prepared.value.adapter, {
-      metadata: root.metadata, referenceState: root.referenceState
+      metadata: root.metadata, referenceState: root.referenceState, from: root.engineState
     });
     if (!applied.ok) return applied;
     if (applied.value.kind === 'refused') {

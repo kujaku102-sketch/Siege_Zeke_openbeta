@@ -2,7 +2,7 @@ import { cardOptions, effectSource } from './card-options.js';
 import { selectionConstraints, selectionPresentationKey } from './constraints.js';
 import { choiceId, optionId, seatForPlayer } from './shared.js';
 
-export function selectionInput(engineState, referenceState, metadata, revision, pending) {
+export function selectionInput(engineState, referenceState, metadata, revision, pending, from = engineState) {
   const request = pending.request;
   const playerId = request?.continuation?.playerId;
   if (!['player', 'ai'].includes(playerId) || !request || typeof request.mode !== 'string') return null;
@@ -14,7 +14,7 @@ export function selectionInput(engineState, referenceState, metadata, revision, 
   const options = request.mode === 'random' ? [] : scope
     ? candidates.map((value, index) => ({ optionId: optionId(index), kind: 'value', label: String(value) }))
     : cardOptions(engineState, referenceState, metadata, actorSeat, candidates, request.candidateLabels,
-      ['runtime-access-reference','access-to-hand','access-drag','access-distribute','selection-module-look'].includes(request.continuation?.type));
+      ['runtime-access-reference','access-to-hand','access-drag','access-distribute','selection-module-look'].includes(request.continuation?.type), from);
   return {
     source: 'selection', playerId, actorSeat, rawOptions: [...candidates],
     dto: {
