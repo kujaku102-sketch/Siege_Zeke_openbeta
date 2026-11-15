@@ -6,24 +6,37 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CARD_SOURCE = ROOT / "src" / "data" / "cards.js"
+CARD_SOURCE = ROOT / "src" / "data" / "cards.js"  # assembles CARD_LIBRARY from src/cards/<prefix>_ex.js
 ART_DIRECTORY = ROOT / "src" / "assets" / "card-art"
 GENERATED_MODULE = ROOT / "src" / "data" / "card-art.generated.js"
 ALLOWED_EXTENSIONS = {".avif", ".jpeg", ".jpg", ".png", ".webp"}
-CARD_ID_PATTERN = re.compile(r'^\s{2}"([A-Z][A-Z0-9-]+)":\s*\{', re.MULTILINE)
+LIST_IDS_SCRIPT = "import(process.argv[1]).then(m => console.log(JSON.stringify(Object.keys(m.CARD_LIBRARY))))"
 SAFE_STEM_PATTERN = re.compile(r"^[A-Z][A-Z0-9-]+$")
 
 
 def library_ids() -> set[str]:
-    source = CARD_SOURCE.read_text(encoding="utf-8")
-    ids = set(CARD_ID_PATTERN.findall(source))
+    # Ask the game for its own card list (the keys of CARD_LIBRARY) instead of reading the card files with a pattern.
+    try:
+        result = subprocess.run(
+            ["node", "--input-type=module", "-e", LIST_IDS_SCRIPT, CARD_SOURCE.as_uri()],
+            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=False,
+        )
+    except FileNotFoundError as error:
+        raise RuntimeError("nodeが見つかりません(CARD_LIBRARYのIDをゲームから取るのに使います)") from error
+    if result.returncode != 0:
+        raise RuntimeError(f"CARD_LIBRARYのIDを取得できません: {result.stderr.strip()}")
+    try:
+        ids = set(json.loads(result.stdout.strip().splitlines()[-1]))
+    except (IndexError, ValueError) as error:
+        raise RuntimeError("CARD_LIBRARYのIDを取得できません(nodeの出力が読めません)") from error
     if not ids:
-        raise RuntimeError("CARD_LIBRARYのIDを抽出できません")
+        raise RuntimeError("CARD_LIBRARYのIDが空です")
     return ids
 
 
