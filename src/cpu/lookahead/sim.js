@@ -13,37 +13,15 @@
 //                               copies of a name than the rules allow (the other user card's same-name rule is public) less the copies the seat has seen.
 import { BUILDABLE_CARDS, copyLimit } from '../../game/deck-builder.js';
 import { hydrateCard } from '../../game/core/prepare.js';
-import { runtimeRng } from '../../game/core/shared.js';
 import { createRngState } from '../../game/runtime/rng.js';
 import { CARD_LIBRARY, createCardInstance } from '../../data/cards.js';
 import { remapReferences } from './references.js';
+import { leanClone, shareClone } from './clone.js';
 
 const now = () => globalThis.performance.now();
 
-// The copy of the engine state used for trying moves: the engine's own copy for history, without the log, the event list and the
-// history (SZbattlefield probe/probe.mjs checks: the same move gives the same state, up to the clock-made choice request ids).
-export function leanClone(state) {
-  const rng = state.rng;
-  const copy = structuredClone({ ...state, rng: null, history: [], log: [], events: [] });
-  copy.rng = copy.runtimeContext ? runtimeRng(copy.runtimeContext) : rng;
-  return copy;
-}
-
-// The same copy, made about three times faster: the compiled effect of every card (a read-only structure the engine only reads) is shared
-// with the original instead of copied.
-const ZONES = ['deck', 'hand', 'front', 'back', 'registry', 'trash', 'ban'];
-export function shareClone(state) {
-  const saved = [];                       // one entry per card in traversal order: [had a compiled property, its value]
-  const walk = (cards, visit) => { for (const card of cards) { visit(card); walk(card.mounted ?? [], visit); } };
-  const each = (root, visit) => { for (const holder of ['player', 'ai']) for (const zone of ZONES) walk(root.players[holder][zone], visit); };
-  each(state, (card) => { const had = Object.hasOwn(card, 'compiled'); saved.push([had, card.compiled]); if (had) card.compiled = undefined; });
-  let copy;
-  try { copy = leanClone(state); }
-  finally { let i = 0; each(state, (card) => { const [had, value] = saved[i]; i += 1; if (had) card.compiled = value; }); }
-  let i = 0;
-  each(copy, (card) => { const [had, value] = saved[i]; i += 1; if (had && value !== undefined) card.compiled = value; });
-  return copy;
-}
+// leanClone / shareClone (clone.js): the copies of an engine state that are tried moves on
+export { leanClone, shareClone };
 
 // What the seat sees of the cards that came from the decks, by the rules, counted by owner seat and card id (the same cards the query
 // shows, plus its own face-down cards, which the rulebook lets their controller look at). A card an effect created has a serial number

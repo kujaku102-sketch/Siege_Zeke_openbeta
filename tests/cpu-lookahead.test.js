@@ -6,8 +6,10 @@ import path from 'node:path';
 import { createNewMatchSessionController } from '../src/adapters/match-session-controller.js';
 import { createLocalRuntimeCoordinator } from '../src/adapters/local-runtime-port.js';
 import { createMatchAuthority } from '../src/game/runtime/authority.js';
-import { chooseSimpleAiIntent } from '../src/adapters/simple-ai-policy.js';
-import { createCpu } from '../src/cpu/index.js';
+import { chooseSimpleAiIntent, forgetSimpleAiMemory } from '../src/adapters/simple-ai-policy.js';
+import { createCpu, preloadCpu } from '../src/cpu/index.js';
+import { createWorkerClient } from '../src/cpu/worker/client.js';
+import { inProcessWorkerFactory } from './helpers/cpu-worker-transports.mjs';
 import { lookaheadHost } from '../src/cpu/lookahead/index.js';
 import { engineStateBehind } from '../src/cpu/lookahead/host.js';
 import { shareClone } from '../src/cpu/lookahead/sim.js';
@@ -19,6 +21,7 @@ import deep from '../src/cpu/deep/deep.mjs';
 //   2. no real hidden card (its uid, its identity, its card id) is anywhere in what the CPU is handed
 //   3. the CPU's files are sealed: they import only their own folder, and what the CPU is given has no way to the match
 //   4. the CPU plays the matches the bench measured: SZbattlefield's compare-shipped (src/compare-shipped.mjs) on the released beatZIG gen3 and the game's, and tests/cpu-lookahead-match.test.js
+// A CPU that plays in a Worker (src/cpu/worker) is given the same and no more: checks 1 and 2 are made again at the end of this file on what is sent to the Worker and on what it decides.
 
 // The hosts the checks are made with: the one beatZIG reads with (the moves and states of gen3), and the one the deep CPU reads with (reads=full: a Sp, an effect, a card executed from the registry, mounting
 // and the other redeploys are moves too, and the windows a move opens are answered before the state is handed out). Both checks 1 and 2 are made on both.
@@ -256,10 +259,11 @@ test('3. the files of the deep CPU import only their own folder, and nothing dyn
   }
 });
 
-test('3. the lookahead host is imported by the catalog and the tests only, not by any file of a CPU', () => {
+// (the Worker's core, src/cpu/worker/core.js, plays the decision the host's packet makes (decide.js); it holds no match and is trusted code like the host: no file of a CPU imports it either)
+test('3. the lookahead host is imported by the catalog and the Worker core only, not by any file of a CPU', () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
   const users = filesUnder(root).filter(file => /\.(m?js)$/.test(file) && /lookahead\//.test(readFileSync(file, 'utf8').replace(COMMENTS, ''))).map(file => path.relative(root, file).split(path.sep).join('/'));
-  assert.deepEqual(users.filter(file => !file.startsWith('cpu/lookahead/')).sort(), ['cpu/catalog.js']);
+  assert.deepEqual(users.filter(file => !file.startsWith('cpu/lookahead/')).sort(), ['cpu/catalog.js', 'cpu/worker/core.js']);
 });
 
 test('3. what a learned CPU is given has no way to the match', () => {
@@ -391,4 +395,79 @@ for (const [hostName, host] of HOSTS) test(`the seat's own face-down cards are n
     windows += before;
   }
   assert.ok(found >= 3, `${found} own face-down cards seen`);
+});
+
+// ---- the Worker path: what is sent to the Worker (a message of plain data, copied as a thread would get it), and what the Worker decides
+// A CPU that plays in a Worker is given a packet of re-drawn states, the seat's own query, the planner's answers for it and the game's own CPU's answer (src/cpu/worker/protocol.js).
+// The Worker is the same core over an in-process transport that copies every message (tests/helpers/cpu-worker-transports.mjs): what it was sent is what the test reads.
+const sentTo = (messages) => createWorkerClient(inProcessWorkerFactory({ seen: message => messages.push(message) }));
+async function workerDecision(cpuId, real, seat, session, client) {
+  forgetSimpleAiMemory();
+  const cpu = createCpu({ cpuId, seatId: seat, clock: () => 0, worker: client });
+  assert.equal(cpu.ok, true);
+  const port = session.port(seat).value;
+  const query = port.query().value;
+  const result = await cpu.value.policy(query, 'w:1', input => port.queryAction(input), host => host.open(real));
+  cpu.value.dispose();
+  return { result, cpu: cpu.value };
+}
+
+for (const cpuId of ['beatZIG', 'deepT3']) for (const [seed, playerDeck, aiDeck, steps] of midGame) {
+  for (const seat of seatsToCheck) {
+    test(`2. no real hidden card is in what is sent to the Worker (seed ${seed}, ${seat}, after ${steps} commands) [${cpuId}]`, async () => {
+      assert.equal((await preloadCpu(cpuId)).ok, true);
+      const session = sessionAt(runtimeConfig(`la-${seed}`, seed, playerDeck, aiDeck), steps);
+      const real = realMatch(session, seat);
+      const { names, cards } = hiddenNames(real.authority, seat);
+      assert.ok(names.size > 10 && cards.length > 0);
+      const messages = [];
+      const client = sentTo(messages);
+      const { cpu } = await workerDecision(cpuId, real, seat, session, client);
+      client.terminate();
+      const decides = messages.filter(message => message.type === 'decide');
+      assert.ok(decides.length === 1, 'one decision was sent');
+      const sent = decides[0];
+      // what is in the message: the seat's query, the planner's answers, the baseline, and (a CPU that reads ahead, on a move of its own turn) the packet
+      assert.deepEqual(Object.keys(sent).sort(), ['baseline', 'commandId', 'cpuId', 'deadlineMs', 'id', 'plan', 'query', 'seatId', 'session', 'sim', 'type']);
+      if (sent.sim) assert.deepEqual(Object.keys(sent.sim).sort(), ['me', 'metadata', 'refs', 'samples', 'seat', 'seatIds', 'worlds']);
+      const given = strings(sent);
+      assert.deepEqual([...names].filter(name => given.has(name)), [], 'real uids of hidden cards that the Worker can read');
+      const text = JSON.stringify([...given]);
+      const opponentDeckId = real.authority.metadata.startOptions[`${otherSeat(seat)}DeckId`];
+      assert.equal(text.includes(`"${opponentDeckId}"`), false, `the opponent's deck id (${opponentDeckId}) is in what the Worker can read`);
+      for (const key of ['playerDeckRecipe', 'aiDeckRecipe', 'authority', 'referenceState', 'engineState', 'journal']) assert.equal(text.includes(`"${key}"`), false, `${key} is in what the Worker can read`);
+      assert.equal(cpu.stats().worker.fallbacks.length, 0);
+    });
+  }
+}
+
+for (const cpuId of ['beatZIG', 'deepT3']) for (const [seed, playerDeck, aiDeck, steps] of midGame) {
+  for (const seat of seatsToCheck) {
+    test(`1. another hidden world, the same decision in the Worker (seed ${seed}, ${seat}, after ${steps} commands) [${cpuId}]`, async () => {
+      assert.equal((await preloadCpu(cpuId)).ok, true);
+      const session = sessionAt(runtimeConfig(`la-${seed}`, seed, playerDeck, aiDeck), steps);
+      const real = realMatch(session, seat);
+      const changed = { ...real, authority: withOtherHiddenWorld(real.authority, seat) };
+      const clientA = createWorkerClient(inProcessWorkerFactory()); const clientB = createWorkerClient(inProcessWorkerFactory());
+      const a = await workerDecision(cpuId, real, seat, session, clientA);
+      const b = await workerDecision(cpuId, changed, seat, session, clientB);
+      clientA.terminate(); clientB.terminate();
+      assert.equal(firstDifference(a.result, b.result), null, 'the Worker decided differently when only the hidden part of the match was different');
+    });
+  }
+}
+
+test('2. over many states, nothing sent to the Worker names a real hidden card (uid or instance, alone or inside a longer id)', () => {
+  let states = 0;
+  for (const { seed, step, session, seat } of sweepStates(10, 7)) {
+    const real = realMatch(session, seat);
+    const { cards } = hiddenNames(real.authority, seat);
+    const numbers = new Set(cards.map(card => String(card.identity.instanceId).slice(2)));
+    const packet = structuredClone(lookaheadHost.prepare(real).transfer(2));
+    const text = JSON.stringify(packet);
+    states += 1;
+    for (const found of text.matchAll(/i:(\d+)(?!\d)/g)) assert.equal(numbers.has(found[1]), false, `seed ${seed} step ${step} ${seat}: ${found[0]} is a real hidden card`);
+    for (const { uid } of cards) assert.equal(hasUid(text, uid), false, `seed ${seed} step ${step} ${seat}: ${uid} is a real hidden card`);
+  }
+  assert.ok(states > 100, `${states} states`);
 });

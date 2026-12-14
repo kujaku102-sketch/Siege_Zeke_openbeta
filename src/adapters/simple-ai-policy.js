@@ -310,6 +310,30 @@ export function chooseSimpleAiIntent(query, commandId, queryAction = null) {
   } };
 }
 
+// The same decision, made without leaving any trace until it is committed: { result, commit() }. A CPU that plays on another thread (src/cpu/worker) asks for the game's own CPU's answer
+// before it knows whether it will use it (view.baseline()); making it leaves the memory above (redeployLog, answerLog, loopLog) as it was, and commit() leaves it as the decision would
+// have if it had been made for real. A decision whose answer is not used is not committed, and the memory is what it would have been had the answer never been asked for.
+const memoryKey = query => `${query.status?.matchId}|${query.status?.viewerSeat}`;
+const memoryOf = key => ({ redeploy: structuredClone(redeployLog.get(key)), answer: structuredClone(answerLog.get(key)), loop: structuredClone(loopLog.get(key)) });
+function putMemory(key, memory) {
+  for (const [log, value] of [[redeployLog, memory.redeploy], [answerLog, memory.answer], [loopLog, memory.loop]]) {
+    if (value === undefined) log.delete(key); else log.set(key, value);
+  }
+}
+// for the tests: the memory of the simple CPU is forgotten (it is kept per match name in the process)
+export function forgetSimpleAiMemory() { redeployLog.clear(); answerLog.clear(); loopLog.clear(); }
+
+export function chooseSimpleAiIntentDry(query, commandId, queryAction = null) {
+  const key = memoryKey(query);
+  const before = memoryOf(key);
+  let result; let after;
+  try {
+    result = chooseSimpleAiIntent(query, commandId, queryAction);
+    after = memoryOf(key);
+  } finally { putMemory(key, before); }
+  return { result, commit: () => putMemory(key, after) };
+}
+
 export function runSimpleAiPortStep(port, commandId) {
   if (!port || typeof port.query !== 'function' || typeof port.submit !== 'function') return failure('INVALID_AI_PORT');
   const query = port.query();

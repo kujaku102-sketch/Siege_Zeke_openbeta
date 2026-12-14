@@ -25,6 +25,9 @@ const ENTRIES = Object.freeze([
     id: 'beatZIG', name: 'beatZIG', learned: true, generation: 3, needsLookahead: true,
     description: '強いCPU。lightZIGと同じモデルに、有力な手を先読みして比べる読みを足す。',
     learnedFor: Object.freeze({ ruleVersion: '2.0-public-staging.20', cardVersion: 'beta0.9.2-cards.16' }),
+    // worker: the CPU plays its decisions in a Worker (src/cpu/worker) when the page has one. plan: the planner calls it may make are answered before the decision is sent (worker/oracle.js).
+    // simWorlds: how many re-drawn states it is sent (it reads the first two).
+    worker: true, plan: 'depth1', simWorlds: 2,
     load: () => import('./zig/beatZIG.mjs'),
     loadLookahead: () => import('./lookahead/index.js')
   }),
@@ -32,6 +35,7 @@ const ENTRIES = Object.freeze([
     id: 'lightZIG', name: 'lightZIG', learned: true, generation: 3,
     description: '軽くて速いCPU。対戦から学んだ小さな学習済みモデルで、手の数値を見て選ぶ。',
     learnedFor: Object.freeze({ ruleVersion: '2.0-public-staging.20', cardVersion: 'beta0.9.2-cards.16' }),
+    worker: true, plan: 'depth1',
     load: () => import('./zig/lightZIG.mjs')
   }),
   // deepT3 (a name to be set): SZbattlefield's deep CPU with the spec deep?k=2&top=3&own=2&opp=1 (src/cpu/deep, a frozen copy). Not learned: it plays the moves out on re-drawn states (reads=full, the lookahead host
@@ -39,6 +43,7 @@ const ENTRIES = Object.freeze([
   Object.freeze({
     id: 'deepT3', name: 'deepT3', learned: false, needsLookahead: true,
     description: '(仮) 有力な手を、自分の番の残りと相手の番まで先読みして比べる。',
+    worker: true, simWorlds: 2,
     load: () => import('./deep/deep.mjs'),
     loadLookahead: () => import('./lookahead/index.js')
   }),
@@ -47,6 +52,7 @@ const ENTRIES = Object.freeze([
     id: 'controlZIG', name: 'controlZIG', learned: true, generation: 3,
     description: '相手のカードを攻めて減らし、メモリを抑えてじっくり戦う。先は読まない。',
     learnedFor: Object.freeze({ ruleVersion: '2.0-public-staging.20', cardVersion: 'beta0.9.2-cards.16' }),
+    worker: true, plan: 'depth1',
     load: () => import('./zig/controlZIG.mjs')
   })
 ]);

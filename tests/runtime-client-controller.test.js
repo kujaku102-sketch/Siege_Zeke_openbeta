@@ -235,3 +235,69 @@ test('C01: a scheduled task hands the step result to its scheduler, telling fail
   assert.deepEqual(late(), { ok: false, error: { code: 'RUNTIME_CLIENT_CONTROLLER_DISPOSED' } });
   assert.equal(returned.length, 4);
 });
+
+// ---- a policy that answers later (a CPU that thinks in a Worker answers with a Promise)
+
+const later = (value) => { let release; const promise = new Promise(resolve => { release = () => resolve(value); }); return { promise, release }; };
+const intentOf = (query, commandId) => chooseSimpleAiIntent(query, commandId, () => ({ ok: false }));
+
+test('S05-CLIENT-09: a policy that answers with a Promise is stepped as thinking, submitted when it answers, and settled() hears the result', async () => {
+  const queue = scheduler();
+  const port = scriptedPort([fixedQuery(), fixedQuery(), fixedQuery(), fixedQuery({ status: { revision: 1, viewerSeat: 'seat-b', activeSeat: 'seat-a', progress: 'ready', finished: false }, legalActions: [] })]);
+  const wait = later(null);
+  const heard = [];
+  let asked = 0;
+  const policy = (query, commandId) => { asked += 1; return wait.promise.then(() => intentOf(query, commandId)); };
+  const controller = createRuntimeClientController({ port, policy, scheduler: queue.api, settled: result => heard.push(result) }).value;
+  assert.deepEqual(controller.step(), { ok: true, value: { kind: 'thinking' } });
+  assert.equal(port.submitted.length, 0, 'nothing is submitted while it thinks');
+  assert.deepEqual(controller.step(), { ok: true, value: { kind: 'thinking' } }, 'a step while it thinks does not ask again');
+  assert.equal(asked, 1);
+  wait.release();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(port.submitted.length, 1);
+  assert.equal(heard.length, 1);
+  assert.equal(heard[0].value.kind, 'submitted');
+  assert.equal(controller.step().value.kind === 'thinking', false, 'it is free to decide again');
+});
+
+test('S05-CLIENT-10: an answer that comes after the position moved on is not submitted, and the seat decides again', async () => {
+  const queue = scheduler();
+  const moved = fixedQuery({ status: { revision: 3, viewerSeat: 'seat-b', activeSeat: 'seat-b', progress: 'ready', finished: false } });
+  const port = scriptedPort([fixedQuery(), moved]);
+  const wait = later(null);
+  const heard = [];
+  const policy = (query, commandId) => wait.promise.then(() => intentOf(query, commandId));
+  const controller = createRuntimeClientController({ port, policy, scheduler: queue.api, settled: result => heard.push(result) }).value;
+  controller.step();
+  wait.release();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(port.submitted.length, 0);
+  assert.equal(heard[0].value.kind, 'stale');
+  assert.equal(queue.size, 1, 'the next step is scheduled');
+});
+
+test('S05-CLIENT-11: a controller that is disposed while the CPU thinks submits nothing, and a policy that rejects is a failure that settled() hears', async () => {
+  const queue = scheduler();
+  const port = scriptedPort([fixedQuery()]);
+  const wait = later(null);
+  const heard = [];
+  const controller = createRuntimeClientController({ port, policy: (query, commandId) => wait.promise.then(() => intentOf(query, commandId)), scheduler: queue.api, settled: result => heard.push(result) }).value;
+  controller.step();
+  controller.dispose();
+  wait.release();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(port.submitted.length, 0);
+  assert.equal(queue.size, 0);
+  const failing = createRuntimeClientController({ port: scriptedPort([fixedQuery()]), policy: () => Promise.reject(new Error('x')), scheduler: scheduler().api, settled: result => heard.push(result) }).value;
+  failing.step();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(heard.at(-1).ok, false);
+  assert.equal(heard.at(-1).error.code, 'RUNTIME_CLIENT_POLICY_FAILED');
+});
+
+test('S05-CLIENT-12: settled must be a function, and nothing else is allowed in the options', () => {
+  const port = scriptedPort([fixedQuery()]);
+  assert.equal(createRuntimeClientController({ port, policy: chooseSimpleAiIntent, scheduler: scheduler().api, settled: 1 }).ok, false);
+  assert.equal(createRuntimeClientController({ port, policy: chooseSimpleAiIntent, scheduler: scheduler().api, extra: () => {} }).ok, false);
+});

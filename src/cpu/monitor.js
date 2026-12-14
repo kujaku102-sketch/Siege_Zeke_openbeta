@@ -10,6 +10,18 @@ export const TIMING_LINES = Object.freeze({
   p95Ms: 250         // judged only when the window is full: with fewer samples the 95th percentile is the slowest one
 });
 
+// A CPU that is meant to think longer has lines of its own, found by its id (timingLinesFor): what it does not say is TIMING_LINES'. The times are the CPU's thinking time (on a Worker: the time
+// in the Worker, not the wait for the screen: src/cpu/worker).
+//   maxDecisionMs   the longest one decision may take: past it that decision is played by the next lighter CPU (index.js), and the CPU goes on with the next one
+// deepT3's lines are provisional (文豪 2026-12-14): on the PC, median 114 ms and 95% 457 ms in the browser (T39), and the longest 2.0 s.
+export const CPU_TIMING_LINES = Object.freeze({
+  deepT3: Object.freeze({ medianMs: 400, p95Ms: 1500, maxDecisionMs: 3000 })
+});
+
+export function timingLinesFor(cpuId, lines = {}) {
+  return { ...TIMING_LINES, ...(CPU_TIMING_LINES[cpuId] ?? {}), ...lines };
+}
+
 const KEPT = 5000;   // all the times of a match are kept for stats() up to this many
 
 // nearest rank: the smallest time that at least p of the times are not over
