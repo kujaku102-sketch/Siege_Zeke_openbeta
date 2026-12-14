@@ -4,7 +4,7 @@
   "what": "SZbattlefield cpus/deep.mjs with the spec deep?k=2&top=3&own=2&opp=1 (reads=full, budget 0), a search CPU: no weights, no rules it was learned under",
   "source": {
     "repository": "SZbattlefield",
-    "commit": "2de4f5a",
+    "commit": "f11131e",
     "files": {
       "deep.mjs": "cpus/deep.mjs",
       "eval.mjs": "cpus/lookahead/eval.mjs",
@@ -14,11 +14,11 @@
     }
   },
   "files": {
-    "deep.mjs": "b22c724c94678d9c0c5cb380a0bf1db7e34aa8d9e48d8dccda5054e2ab3dc16c",
-    "eval.mjs": "cf1d52e1ab1366bbb1da4d2feaa9100be6ec82a1b04747ff8aa53cbf5b2cd2be",
-    "loopguard.mjs": "dded9594bf9c5b8628b6141713ab929319a80be7bb8ccacf1afbb846ca43993e",
-    "playout.mjs": "8ddb4871023007ac0579b14a6a9eac0d70f1c2e2ab2f660af654e1d924115b12",
-    "reads.mjs": "741303b019eb95df7d6b658f1eacf05b74024b5efd66c594177bafd7a9387d30"
+    "deep.mjs": "87edfa670252c7fabd60e8da3199c1ee481de5d902b32a87dad5071e13097f8f",
+    "eval.mjs": "2e80dfa81f67b5d2d49a577696c87ce91a11edc946ca99eef6de1e4f95a60e35",
+    "loopguard.mjs": "d445078ed92a989d0282677295924e31bbbeb6289dc3870b3d3006f0ea4fbfbb",
+    "playout.mjs": "0319db0dc66fc4ff4b94f2fa172b055d344fd9d4dff2788fc91b61dc1470fe36",
+    "reads.mjs": "dba1fe910ee58cee1015576b858e97aadc36b2432de29f627cc800988e6a8d1b"
   },
   "note": "sha256 of each file with line endings read as LF. Frozen: do not edit these files; a new spec or a newer deep is a new copy. The trusted side that opens its decisions (src/cpu/lookahead: host.js with reads=full, moves.js, windows.js) is the game's, not frozen."
 }

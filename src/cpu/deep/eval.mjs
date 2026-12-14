@@ -1,4 +1,4 @@
-// FROZEN COPY for the deep CPU (SZbattlefield cpus/deep.mjs with deep?k=2&top=3&own=2&opp=1): cpus/lookahead/eval.mjs at commit 2de4f5a. Do not edit and do not follow changes elsewhere: this CPU must play the same for ever.
+// FROZEN COPY for the deep CPU (SZbattlefield cpus/deep.mjs with deep?k=2&top=3&own=2&opp=1): cpus/lookahead/eval.mjs at commit f11131e. Do not edit and do not follow changes elsewhere: this CPU must play the same for ever.
 // The evaluation of an engine state for one side. Generic: it reads numbers and zone sizes, never a card name or a card number.
 // It reads the engine state as the sim hands it out (determinized): players[me|opp].{fortressStr, memory, hand, front, back, registry, trash}.
 //

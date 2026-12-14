@@ -16,7 +16,7 @@
 // The targets and scopes a spell or an effect asks for before it is applied (the runtime's own `executionTargetPlan`) are listed up to MOVE_CAP combinations for each scope (and each
 // placement of a registry card), in the order of the plan's candidates. A card cut at the cap is named in `truncated`, so that the cut is not silent. A candidate the planners cannot
 // complete (a host or source that is gone, no plan for an effect) is listed in `unsupported` under its type.
-// (A port of SZbattlefield's src/moves.mjs to this game's own modules, with its reads=full, at commit 2de4f5a; the behaviour is the same.)
+// (A port of SZbattlefield's src/moves.mjs to this game's own modules, with its reads=full, at commit f11131e; the behaviour is the same.)
 import { attackOptions, completeAttack } from '../../game/runtime/attack-planning.js';
 import { completeExecution, executionDestinations, executionEffects, executionPlacements, executionTargetPlan, targetOptions } from '../../game/runtime/execution-planning.js';
 

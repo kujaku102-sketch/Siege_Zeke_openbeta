@@ -1,4 +1,4 @@
-// FROZEN COPY for the deep CPU (SZbattlefield cpus/deep.mjs with deep?k=2&top=3&own=2&opp=1): the weights and the reads of cpus/lookahead.mjs (weightsOf, simReadsOf, FULL_READS_WEIGHTS) at commit 2de4f5a,
+// FROZEN COPY for the deep CPU (SZbattlefield cpus/deep.mjs with deep?k=2&top=3&own=2&opp=1): the weights and the reads of cpus/lookahead.mjs (weightsOf, simReadsOf, FULL_READS_WEIGHTS) at commit f11131e,
 // without the persona and the w_* options of the spec (this CPU has none). Do not edit and do not follow changes elsewhere: this CPU must play the same for ever.
 //
 // reads=full: the CPU reads a Sp, a card effect, a card executed from the registry, mounting and the other redeploys as moves, and the sim answers the windows a move opens before it hands the

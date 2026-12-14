@@ -1,4 +1,4 @@
-// FROZEN COPY for the deep CPU (SZbattlefield cpus/deep.mjs with deep?k=2&top=3&own=2&opp=1): cpus/learned/loopguard.mjs at commit 2de4f5a. Do not edit and do not follow changes elsewhere: this CPU must play the same for ever.
+// FROZEN COPY for the deep CPU (SZbattlefield cpus/deep.mjs with deep?k=2&top=3&own=2&opp=1): cpus/learned/loopguard.mjs at commit f11131e. Do not edit and do not follow changes elsewhere: this CPU must play the same for ever.
 // What a CPU does not do: repeat a process that changes nothing, in the same turn on the same board. (The rule of the game allows it; a machine that repeats it for ever is
 // the trouble. A person's moves are not restricted.) This file is the prohibition for the answers to windows; the moves of the main phase have their own (a move that was
 // accepted and changed nothing is not chosen again in the same turn: cpus/lookahead.mjs, cpus/learned/policy.mjs).

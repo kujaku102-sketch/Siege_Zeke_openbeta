@@ -1,4 +1,4 @@
-// FROZEN COPY of SZbattlefield cpus/deep.mjs at commit 2de4f5a, with the spec deep?k=2&top=3&own=2&opp=1 (reads=full) fixed in it. Do not edit and do not follow changes elsewhere: this CPU must play the same for ever.
+// FROZEN COPY of SZbattlefield cpus/deep.mjs at commit f11131e, with the spec deep?k=2&top=3&own=2&opp=1 (reads=full) fixed in it. Do not edit and do not follow changes elsewhere: this CPU must play the same for ever.
 // What differs from the file it is copied from: the parameters are the constants below (no spec string, no persona, no w_*), `create()` takes no game folder, the CPU is a module of this game
 // ({ id, simReads, create }) and imports only the files of this folder; the thinking is the same line for line.
 //

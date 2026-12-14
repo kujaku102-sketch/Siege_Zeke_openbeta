@@ -1,4 +1,4 @@
-// (A port of SZbattlefield's src/sim-windows.mjs to this game's own modules, at commit 2de4f5a; the behaviour is the same. The trusted side of the lookahead: no CPU file imports it.)
+// (A port of SZbattlefield's src/sim-windows.mjs to this game's own modules, at commit f11131e; the behaviour is the same. The trusted side of the lookahead: no CPU file imports it.)
 // The choice windows a move leaves open in a determinized state (host.js, reads=full): a target to pick, a card to take, a place to put a card, whether to answer
 // an attack. The engine applies a move up to the first window and waits for an answer; a state in that half-resolved shape is not what the move does, so the
 // sim answers the windows itself, on its own copy, before it hands the state out.

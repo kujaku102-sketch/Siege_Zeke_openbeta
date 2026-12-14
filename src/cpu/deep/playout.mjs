@@ -1,4 +1,4 @@
-// FROZEN COPY for the deep CPU (SZbattlefield cpus/deep.mjs with deep?k=2&top=3&own=2&opp=1): cpus/lookahead/playout.mjs at commit 2de4f5a. Do not edit and do not follow changes elsewhere: this CPU must play the same for ever.
+// FROZEN COPY for the deep CPU (SZbattlefield cpus/deep.mjs with deep?k=2&top=3&own=2&opp=1): cpus/lookahead/playout.mjs at commit f11131e. Do not edit and do not follow changes elsewhere: this CPU must play the same for ever.
 // A state played out: the rest of the seat's own turn, the end of it, the other side's turn and the end of that. Returns the evaluation (for the seat) of the state when that turn ends.
 //
 //   playout(sim, state, { weights, own, opp, margin }) -> number     (clamped to +-200: a decided game counts as a large number, not as an infinity)
