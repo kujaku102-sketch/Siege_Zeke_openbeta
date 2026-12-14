@@ -1,5 +1,5 @@
 // Screen check (1920x1080): the opponent CPU is chosen by name on the battle setup screen. What it checks is the product's behaviour:
-//  - the picker lists the CPUs (simple, beatZIG, lightZIG, controlZIG); one without weights shows 準備中, is shut and cannot be chosen;
+//  - the picker lists the CPUs (the screen's own list of CPUs); one without weights shows 準備中, is shut and cannot be chosen;
 //  - the choice is kept (localStorage "simple-zeke.cpu") and is still the choice after the page is opened again;
 //  - when the CPU of a match gives way to a lighter one, the match screen says so: 「<理由>、相手のCPUを <元> から <先> に切り替えました。」
 //    for each reason that can be brought about from the page: device-slow-before (the device's kept hint), not-loaded (the weights file does not load),
@@ -11,14 +11,17 @@
 import { openBrowser, assertNoErrors, until, DEFAULT_VIEWPORT } from "../parts/browser.mjs";
 import { clickEntryControl } from "../parts/entry.mjs";
 import { keepOpening } from "../parts/opening.mjs";
+import { cpuChoices } from "../../../src/ui/cpu-choice.js";
 
 const CHOICE_KEY = "simple-zeke.cpu";
 const HINT_KEY = "simple-zeke.cpu-slow";
-const EXPECTED = ["simple", "beatZIG", "lightZIG", "controlZIG"];
+// The CPUs the picker shows are the screen's own list (src/ui/cpu-choice.js SHOWN): ids to choose by, names as the notice says them.
+const SHOWN = cpuChoices();
+const EXPECTED = SHOWN.map((cpu) => cpu.id);
 const FRAME = /^(.+)、相手のCPUを (.+?) から (.+?) に切り替えました。$/;
 
 const { browser, base, newPage, errors } = await openBrowser();
-const report = { listed: false, kept: false, shut: [], notices: {}, beatZIG: null, notReached: ["not-available"] };
+const report = { listed: false, kept: false, shut: [], notices: {}, matches: {}, notReached: ["not-available"] };
 
 async function openSetup(page) {
   if (!await page.locator("[data-ai-cpu]").count()) await clickEntryControl(page, '[data-mode="ai"]');
@@ -100,17 +103,18 @@ try {
     if (!match) throw new Error(`${reason}: the notice is not in the frame: ${JSON.stringify(text)}`);
     const [, said, from, to] = match;
     if (from === to) throw new Error(`${reason}: the notice names the same CPU twice`);
-    const named = (name) => EXPECTED.some((id) => name === id || name.startsWith(`${id} `));
+    const named = (name) => SHOWN.some((cpu) => name === cpu.name);
     if (!named(from) || !named(to)) throw new Error(`${reason}: the notice names ${from} / ${to}, not CPUs of the picker`);
     report.notices[reason] = { reason: said, from, to };
     await context.close();
   }
 
-  // 3 a match played with beatZIG chosen: its log says beatZIG was chosen and played, and the reader's states reached it (no 'no-lookahead' switch)
-  if (!list.some((cpu) => cpu.id === "beatZIG" && !cpu.disabled)) report.notReached.push("beatZIG-match");
-  else {
+  // 3 a match played with a learned CPU that reads ahead chosen (beatZIG, deepZIG): it starts and the CPU makes its moves; the match log says that CPU was chosen and played,
+  // and the reader's states reached it (no 'no-lookahead' switch)
+  for (const id of ["beatZIG", "deepT3"]) {
+    if (!list.some((cpu) => cpu.id === id && !cpu.disabled)) { report.notReached.push(`${id}-match`); continue; }
     const context = await browser.newContext({ viewport: DEFAULT_VIEWPORT });
-    await context.addInitScript(keepChoice, { key: CHOICE_KEY, id: "beatZIG" });
+    await context.addInitScript(keepChoice, { key: CHOICE_KEY, id });
     const p = await context.newPage();
     p.on("pageerror", (error) => errors.push(error.message));
     p.on("dialog", (dialog) => dialog.accept());
@@ -125,12 +129,12 @@ try {
     await p.locator('.runtime-host-options [data-live="home"]').click();
     await p.locator(".r2-entry").waitFor({ state: "visible", timeout: 5000 });
     const cpu = await p.evaluate(() => JSON.parse(localStorage.getItem("sz-match-logs") ?? "[]")[0]?.cpu ?? null);
-    if (!cpu) throw new Error("the match log of the match carries no cpu record");
+    if (!cpu) throw new Error(`${id}: the match log of the match carries no cpu record`);
     const reasonsGiven = (cpu.switches ?? []).map((entry) => entry.reason);
-    if (cpu.chosen !== "beatZIG") throw new Error(`the log says the chosen CPU is ${cpu.chosen}, not beatZIG`);
-    if (!cpu.played.some((entry) => entry.id === "beatZIG" && entry.n > 0)) throw new Error(`beatZIG did not play: ${JSON.stringify(cpu.played)}`);
-    if (reasonsGiven.includes("no-lookahead")) throw new Error("beatZIG was switched for 'no-lookahead': the reader's states did not reach it");
-    report.beatZIG = { chosen: cpu.chosen, played: cpu.played.map((entry) => entry.id), switches: reasonsGiven };
+    if (cpu.chosen !== id) throw new Error(`the log says the chosen CPU is ${cpu.chosen}, not ${id}`);
+    if (!cpu.played.some((entry) => entry.id === id && entry.n > 0)) throw new Error(`${id} did not play: ${JSON.stringify(cpu.played)}`);
+    if (reasonsGiven.includes("no-lookahead")) throw new Error(`${id} was switched for 'no-lookahead': the reader's states did not reach it`);
+    report.matches[id] = { chosen: cpu.chosen, played: cpu.played.map((entry) => `${entry.id}:${entry.n}`), switches: reasonsGiven };
     await context.close();
   }
   const reasons = Object.values(report.notices).map((item) => item.reason);
