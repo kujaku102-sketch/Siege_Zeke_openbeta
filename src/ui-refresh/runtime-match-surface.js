@@ -30,6 +30,7 @@ import { syncPickBadges, syncTutorialHint } from './wireframe/board-view.js';
 import { currentTutorialHint } from '../data/tutorial-hint.js';
 import { TUTORIAL_STEP_GUARDS } from '../adapters/tutorial-mode-controller.js';
 import { noticeText } from './notice-text.js';
+import { createThinkingShow } from './cpu-thinking.js';
 
 // While the guide speaks a region waits, all but the gear: the menu, and leaving the tutorial from it, stay at
 // hand at any time (文豪, 2026-10-30). Everything beside the gear's way up to the region is locked instead.
@@ -70,6 +71,8 @@ export function mountRuntimeMatch({ root, session, viewerSeat, view = 'pc', aiSe
   let opening = null;
   const scope = session.scope();
   const current = () => !disposed && session.scope().matchId === scope.matchId && session.scope().sessionGeneration === scope.sessionGeneration;
+  // 「考え中」 by the opponent, for a CPU decision that has taken long (cpu-thinking.js); shown by the root's data-cpu-thinking
+  const thinking = createThinkingShow({ show: on => { if (!disposed) root.toggleAttribute('data-cpu-thinking', on); } });
   // A notice raised by a press in a tutorial stays while the player is on that step and clears once the
   // guide moves past it (a refused move can be retried; a passed step leaves no stale reason behind).
   let noticeStep = null;
@@ -290,6 +293,8 @@ export function mountRuntimeMatch({ root, session, viewerSeat, view = 'pc', aiSe
     // refusal, also when the reason is the one it gave before, and the match waits again.
     if (!result.ok) { shakeRefused(result.error.code); if (!guideSaysWhy(result.error.code)) reportError(result.error.code); if (String(result.error.code).startsWith('TUTORIAL_') && result.error.code !== 'TUTORIAL_DISPOSED') { guideAway = null; const read = ui.read(); if (read.ok) render(read); } return; }
     const next = result.value;
+    // the match is over: 「考え中」 goes and does not come back
+    if (next.model.match.finished || next.model.match.lockedOutcome) thinking.close();
     const tutorial = tutorialView();
     // online: null for a local match; for an online one, the room's end once it comes ({ result, reason }), else {}.
     const openingView = opening?.observe(next) ?? null;
@@ -478,9 +483,10 @@ export function mountRuntimeMatch({ root, session, viewerSeat, view = 'pc', aiSe
   listener('transitionend', event => { if (event.target?.matches?.('.r2-hand-host')) queueLayout(); });
   listener('animationend', event => { if (event.animationName === 'live-refused') event.target.classList.remove('live-refused'); });
   root.ownerDocument?.fonts?.addEventListener?.('loadingdone', () => { fontEpoch += 1; queueLayout(); }, { signal: lifetime.signal });
+  const cpuChoice = cpu ? { ...cpu, onThinking: signal => { if (current()) thinking.hear(signal); cpu.onThinking?.(signal); } } : null;
   const sides = createSurfaceOpponents({ session, scope, aiSeat, ui, paced: timers.paced, cancelPaced: timers.cancelPaced,
-    current, onError, render, cpuChoice: cpu });
-  if (!sides.ok) { lifetime.abort(); observer?.disconnect(); handDock?.dispose(); ui.dispose(); return sides; }
+    current, onError, render, cpuChoice });
+  if (!sides.ok) { thinking.close(); lifetime.abort(); observer?.disconnect(); handDock?.dispose(); ui.dispose(); return sides; }
   opponents = sides.value;
   const surface = Object.freeze({
     refresh() { const read = ui.read(); render(read); opponents.startCpu(latest); opponents.startTutorial(); return read; },
@@ -491,6 +497,7 @@ export function mountRuntimeMatch({ root, session, viewerSeat, view = 'pc', aiSe
     switchViewer(seatId) { pointer.stopPress(); fx.clear(); const read = ui.switchViewer(seatId); render(read); return read; },
     dispose() {
       if (!disposed) {
+        thinking.close(); root.removeAttribute('data-cpu-thinking');
         disposed = true; handDrag.dispose(); selectionPeek.hide(); lifetime.abort(); observer?.disconnect(); scenes.dispose();
         fx.dispose();
         handDock?.dispose();handDock=null;

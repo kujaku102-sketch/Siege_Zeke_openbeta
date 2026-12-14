@@ -584,3 +584,15 @@ body[data-view="mobile"] .r2-content .r2-runtime-view.r2-wireframe-view .r2-deta
 .r2-memory thead th { color:#9db3bd; font-weight:normal; }
 .r2-memory thead th:not(:first-child) { text-align:right; }
 .r2-memory tfoot :is(th,td) { border-bottom:0; color:#00ff00; font-weight:bold; }
+/* 「考え中」: a CPU decision that has gone 600 ms without its end (cpu-thinking.js sets the root's data-cpu-thinking).
+   Small, under the opponent's window, takes no tap (文豪, 2026-12-14: 「遅い時だけ出す」). */
+[data-cpu-thinking] :is(.wf-enemy, .side.opponent .side-head)::after {
+  content:'考え中'; position:absolute; z-index:4; top:calc(100% + .6cqh); right:0; pointer-events:none;
+  padding:.25em .7em; border:1px solid #9db3bd99; border-radius:1em; background:#0d171ddd; color:#dbe4e8;
+  font:max(.7rem,1.8cqh)/1.2 system-ui, sans-serif; letter-spacing:.08em; white-space:nowrap;
+}
+[data-cpu-thinking] .side.opponent .side-head { position:relative; }
+@media (prefers-reduced-motion:no-preference) {
+  [data-cpu-thinking] :is(.wf-enemy, .side.opponent .side-head)::after { animation:cpu-thinking 1.2s ease-in-out infinite alternate; }
+}
+@keyframes cpu-thinking { from { opacity:.45; } to { opacity:1; } }
