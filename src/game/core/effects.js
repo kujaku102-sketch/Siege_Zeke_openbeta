@@ -328,6 +328,28 @@ export function resolveMandatoryStateChecks(state) {
   if (TRACE && tracing()) waypoint(state, "rule:state-check:out", true, { passes });
 }
 
+// Does the board hold something the state check would destroy now? (the same conditions as the passes below, without destroying)
+function stateCheckHasWork(state) {
+  for (const [playerId, player] of Object.entries(state.players)) {
+    for (const card of [...player.front, ...player.back]) {
+      if (isObCard(card) && !card.faceDown && cardCurrentStr(state, playerId, card) <= 0) return true;
+      for (const spec of mandatoryStateCheckSpecsFor(card.id)) {
+        if (spec.type === "destroy" && spec.target === "source" && continuousEffectConditionMatches(state, playerId, card, spec.condition)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+// 5.1: the state check is always on. An action that does not go through an effect (a re-execution that leaves the mounted Code behind and takes its STR bonus with it, say) must not leave
+// an Ob at STR 0 or less on the board for the next effect to find: it is checked at the end of the action, as an effect of its own (a log-out raised by it waits in the queue as ever).
+// It does nothing when there is nothing to destroy, when something waits for an answer, or when an effect is still being resolved (that one checks at its own end).
+export function settleStateAfterAction(state) {
+  if (state.pending || state.prompt || state.effectResolution || state.effectDepth > 0 || state.deferredDestruction || state.scriptActivationQueue?.length) return false;
+  if (!stateCheckHasWork(state)) return false;
+  return runEffectEntry(state, "state-check", state.active ?? null, () => {});
+}
+
 function runStateCheckPasses(state) {
   // 状態判定は安定するまで繰り返す(破壊した常在効果の源が消えて、別のObがSTR0以下になる場合がある)。
   // STR0以下の破壊は常時の状態判定なので[プロテクト]も[バックアップ]も貫通する(裁定済み)。

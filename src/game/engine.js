@@ -13,7 +13,7 @@ export { canOpeningMulligan, canKeepOpeningHand, openingMulligan, keepOpeningHan
 export { DECK_OPTIONS, createGame } from "./core/setup.js";
 export { resolveVariableExpression } from "./effects/generic/action-values.js";
 export { resolveTriggerChoice, emitGameEvent } from "./core/triggers.js";
-export { finishGameIfSettled } from "./core/effects.js";
+export { finishGameIfSettled, settleStateAfterAction } from "./core/effects.js";
 export { getMaxMemory, executionCost, visibleHandExecutionPayment } from "./effects/generic/cost.js";
 export { drawCards } from "./core/draw.js";
 export { startTurn, endTurn } from "./core/turn.js";

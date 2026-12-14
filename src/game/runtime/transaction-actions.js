@@ -1,6 +1,6 @@
 import {
   activateScript, activateTurbo, addSandboxCardToHand, attack, endTurn, installCard, keepOpeningHand, openingMulligan,
-  playCard, playLayeredCard, recoverRegistryCard, relogCard, restSecurity, executeRegistryCard, activateCardEffect, forfeitGame
+  playCard, playLayeredCard, recoverRegistryCard, relogCard, restSecurity, executeRegistryCard, activateCardEffect, forfeitGame, settleStateAfterAction
 } from '../engine.js';
 import { applyRequiredInputAction } from './required-input.js';
 
@@ -201,6 +201,8 @@ export function applyPreparedRuntimeAction(engineState, adapterInput, runtime = 
   if (!prepared.handler) return { ok: true, value: { kind: 'unsupported' } };
   const applied = prepared.handler.apply(engineState, prepared.adapter, runtime);
   if (typeof applied !== 'boolean') return failure('INVALID_PREPARED_ACTION_RESULT');
+  // 5.1: the state check is always on: what the action itself left at STR 0 or less is destroyed before the next one (an action that goes through an effect has checked already: nothing to do)
+  if (applied) settleStateAfterAction(engineState);
   const progress = prepared.handler.progress(engineState, prepared.adapter);
   if (!['complete', 'awaiting-input'].includes(progress)) return failure('INVALID_PREPARED_ACTION_RESULT');
   if (!applied && !(prepared.handler.falseCanAwait && progress === 'awaiting-input')) {
