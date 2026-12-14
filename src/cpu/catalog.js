@@ -38,11 +38,12 @@ const ENTRIES = Object.freeze([
     worker: true, plan: 'depth1',
     load: () => import('./zig/lightZIG.mjs')
   }),
-  // deepT3 (a name to be set): SZbattlefield's deep CPU with the spec deep?k=2&top=3&own=2&opp=1 (src/cpu/deep, a frozen copy). Not learned: it plays the moves out on re-drawn states (reads=full, the lookahead host
-  // opens it with those reads). The name, the generation and the description are placeholders until 文豪 sets them; it is not in the list the player chooses from (src/ui/cpu-choice.js).
+  // deepZIG (id deepT3, which the saved choice and the match records go by): SZbattlefield's deep CPU with the spec deep?k=2&top=3&own=2&opp=1 (src/cpu/deep, a frozen copy). Not learned: it plays the moves
+  // out on re-drawn states (reads=full, the lookahead host opens it with those reads). The name (no generation) and the description are the ones 文豪 set (2026-12-14); the list the player chooses
+  // from is src/ui/cpu-choice.js, which is the UI's to change.
   Object.freeze({
-    id: 'deepT3', name: 'deepT3', learned: false, needsLookahead: true,
-    description: '(仮) 有力な手を、自分の番の残りと相手の番まで先読みして比べる。',
+    id: 'deepT3', name: 'deepZIG', learned: false, needsLookahead: true,
+    description: '相手の番まで先を読んで手を選ぶ、いちばん強いCPU。',
     worker: true, simWorlds: 2,
     load: () => import('./deep/deep.mjs'),
     loadLookahead: () => import('./lookahead/index.js')
