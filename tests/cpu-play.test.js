@@ -29,7 +29,7 @@ const steadyClock = (ms) => { let t = 0; let phase = 0; return () => { phase += 
 
 test('the catalog hands out names with a short description; the simple CPU plays by default', () => {
   const cpus = listCpus();
-  assert.deepEqual(cpus.map(entry => entry.id), ['simple', 'beatZIG', 'lightZIG', 'controlZIG']);
+  assert.deepEqual(cpus.map(entry => entry.id), ['simple', 'beatZIG', 'lightZIG', 'deepT3', 'controlZIG']);
   for (const entry of cpus) { assert.ok(entry.name); assert.ok(entry.description.length > 0 && entry.description.length < 80); }
   const made = createCpu({});
   assert.equal(made.ok, true);
@@ -46,6 +46,31 @@ test('beatZIG is offered with its reader; chosen with its code not loaded it giv
   assert.equal(made.value.id(), 'simple', 'neither learned CPU is loaded here');
   assert.deepEqual(made.value.switches().map(({ from, to, reason }) => ({ from, to, reason })), [
     { from: 'beatZIG', to: 'lightZIG', reason: 'not-loaded' }, { from: 'lightZIG', to: 'simple', reason: 'not-loaded' }]);
+});
+
+test('deepT3 (a search CPU, not a learned one) is offered, and with its code not loaded gives way to beatZIG, lightZIG and the simple CPU, and says so', () => {
+  assert.equal(listCpus().find(entry => entry.id === 'deepT3').learned, false);
+  assert.equal(listCpus().find(entry => entry.id === 'deepT3').available, true);
+  const made = createCpu({ cpuId: 'deepT3', cpuModules: {} });
+  assert.equal(made.value.id(), 'simple');
+  assert.deepEqual(made.value.switches().map(({ from, to, reason }) => ({ from, to, reason })), [
+    { from: 'deepT3', to: 'beatZIG', reason: 'not-loaded' }, { from: 'beatZIG', to: 'lightZIG', reason: 'not-loaded' }, { from: 'lightZIG', to: 'simple', reason: 'not-loaded' }]);
+});
+
+test('deepT3 plays a whole match against the simple CPU through the local runtime, reading ahead, with no refused command', async () => {
+  assert.equal((await preloadCpu('deepT3')).ok, true, 'its code and the lookahead host load together');
+  const made = createNewMatchSessionController({ sessionGeneration: 1, runtimeConfig: runtimeConfig('cpu-deep-77', 77, 'yellow', 'red') });
+  assert.equal(made.ok, true, JSON.stringify(made));
+  const session = made.value;
+  const cpu = createCpu({ cpuId: 'deepT3', matchId: 'cpu-deep-77', seatId: 'player', clock: steadyClock(5) });
+  assert.equal(cpu.value.id(), 'deepT3');
+  const result = playOut(session, { player: (query, commandId, queryAction) => cpu.value.policy(query, commandId, queryAction, session.lookahead('player').value), ai: chooseSimpleAiIntent }, 1500);
+  assert.deepEqual(result.failures, []);
+  assert.equal(result.finished, true, `did not finish in ${result.accepted} commands`);
+  assert.ok(result.accepted > 20);
+  assert.equal(cpu.value.id(), 'deepT3', 'not too slow, not replaced');
+  assert.deepEqual(cpu.value.switches(), []);
+  assert.ok(cpu.value.stats().played[0].n > 10);
 });
 
 test('a learned CPU whose code is not loaded gives way to the simple CPU', () => {

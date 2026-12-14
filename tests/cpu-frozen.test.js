@@ -42,6 +42,28 @@ for (const line of lines) {
   });
 }
 
+// the deep CPU is a frozen copy of SZbattlefield's search CPU (src/cpu/deep/frozen.json): not a byte may differ, and it is not a learned CPU (no weights, no rule version to match)
+const deepDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/cpu/deep');
+const deepRecord = JSON.parse(readFileSync(path.join(deepDir, 'frozen.json'), 'utf8'));
+
+test('deep: the frozen files are what the record says (sha256, line endings as LF), and every one says it is a frozen copy', () => {
+  const onDisk = readdirSync(deepDir).filter(name => name.endsWith('.mjs')).sort();
+  assert.deepEqual(onDisk, Object.keys(deepRecord.files).sort(), 'no file added to or missing from the frozen folder');
+  for (const [name, hash] of Object.entries(deepRecord.files)) {
+    assert.equal(hashLf(path.join(deepDir, name)), hash, `deep/${name}`);
+    assert.match(readFileSync(path.join(deepDir, name), 'utf8').split('\n')[0], /^\/\/ FROZEN COPY /, `deep/${name} starts with its FROZEN COPY line`);
+  }
+});
+
+test('deep: the catalog has it as a search CPU that reads ahead, not a learned one, and it is offered under any rule version', () => {
+  const entry = catalogEntry(deepRecord.catalogId);
+  assert.equal(entry.learned, false);
+  assert.equal(entry.needsLookahead, true);
+  assert.equal(entry.learnedFor, undefined);
+  assert.equal(cpuAvailable(entry), LOOKAHEAD_READY);
+  assert.equal(listCpus().find(item => item.id === entry.id).available, LOOKAHEAD_READY);
+});
+
 test('the simple CPU is always offered, and is the default', async () => {
   const { DEFAULT_CPU_ID } = await import('../src/cpu/index.js');
   assert.equal(DEFAULT_CPU_ID, 'simple');

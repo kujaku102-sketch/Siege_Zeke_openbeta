@@ -12,8 +12,10 @@ export const DEFAULT_CPU_ID = 'simple';
 export const LOOKAHEAD_READY = true;
 
 // the order of "lighter": a CPU that is too slow on this device gives way to the next one
-export const LIGHTER = Object.freeze({ beatZIG: 'lightZIG', controlZIG: 'lightZIG', lightZIG: 'simple', simple: null });
+export const LIGHTER = Object.freeze({ deepT3: 'beatZIG', beatZIG: 'lightZIG', controlZIG: 'lightZIG', lightZIG: 'simple', simple: null });
 
+// An entry is `learned` (a frozen copy of a CPU learned in SZbattlefield: it has weights, and is offered only under the rules it was learned for) or not. A CPU that is not learned and has `load`
+// is a frozen search CPU (deepT3): its code is loaded like a learned CPU's, it has no weights and no rule version to match, and it reads ahead with `needsLookahead`.
 const ENTRIES = Object.freeze([
   Object.freeze({
     id: 'simple', name: 'simple', learned: false,
@@ -32,6 +34,14 @@ const ENTRIES = Object.freeze([
     learnedFor: Object.freeze({ ruleVersion: '2.0-public-staging.20', cardVersion: 'beta0.9.2-cards.16' }),
     load: () => import('./zig/lightZIG.mjs')
   }),
+  // deepT3 (a name to be set): SZbattlefield's deep CPU with the spec deep?k=2&top=3&own=2&opp=1 (src/cpu/deep, a frozen copy). Not learned: it plays the moves out on re-drawn states (reads=full, the lookahead host
+  // opens it with those reads). The name, the generation and the description are placeholders until 文豪 sets them; it is not in the list the player chooses from (src/ui/cpu-choice.js).
+  Object.freeze({
+    id: 'deepT3', name: 'deepT3', learned: false, needsLookahead: true,
+    description: '(仮) 有力な手を、自分の番の残りと相手の番まで先読みして比べる。',
+    load: () => import('./deep/deep.mjs'),
+    loadLookahead: () => import('./lookahead/index.js')
+  }),
   // controlZIG: the lightZIG form (no reader) learned from the answers of the lookahead playing the control style. The description is a placeholder until 文豪 sets it.
   Object.freeze({
     id: 'controlZIG', name: 'controlZIG', learned: true, generation: 3,
@@ -48,8 +58,8 @@ export function catalogEntry(id) {
 // a learned CPU whose rules are not the game's is not offered (allowStale is for tests and tools only); one that needs the reader is not offered until the game opens it
 export function cpuAvailable(entry, { allowStale = false } = {}) {
   if (!entry) return false;
-  if (!entry.learned) return true;
   if (entry.needsLookahead && !LOOKAHEAD_READY) return false;
+  if (!entry.learned) return true;
   return allowStale || entry.learnedFor.ruleVersion === RULE_VERSION;
 }
 

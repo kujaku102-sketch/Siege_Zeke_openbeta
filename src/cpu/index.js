@@ -26,7 +26,7 @@ let loadedHost = null;               // the lookahead host (src/cpu/lookahead), 
 export async function preloadCpu(cpuId, { allowStale = false } = {}) {
   const entry = catalogEntry(cpuId);
   if (!entry || !cpuAvailable(entry, { allowStale })) return { ok: false, error: { code: 'CPU_NOT_AVAILABLE' } };
-  if (!entry.learned || loaded.has(cpuId)) return { ok: true };
+  if (!entry.load || loaded.has(cpuId)) return { ok: true };
   try {
     const module = await entry.load();
     if (entry.needsLookahead) loadedHost ??= (await entry.loadLookahead()).lookaheadHost;
@@ -61,16 +61,18 @@ function atOrBelow(id, limit) {
 // the function that plays one CPU: (query, commandId, queryAction) => result
 function runnerFor(cpuId, seatId, modules, host) {
   const entry = catalogEntry(cpuId);
-  if (!entry.learned) return chooseSimpleAiIntent;
+  if (!entry.load) return chooseSimpleAiIntent;
   const module = modules[cpuId];
   if (!module) return null;
+  // a CPU that says what it reads (simReads) has the host open its decisions with those reads
+  const reading = module.simReads && host ? Object.freeze({ open: input => host.open({ ...input, reads: module.simReads }) }) : host;
   const cpu = module.create();        // its own memory of the turn: one for each seat of each match
   return (query, commandId, queryAction, openLookahead) => {
     const view = { query, queryAction, commandId, seatId, baseline: () => chooseSimpleAiIntent(query, commandId, queryAction) };
     // The reader's states are opened when the CPU first asks for them, and not for a window to answer (the frozen CPU reads ahead on a move of its own turn only).
     if (entry.needsLookahead && query.requiredInput === null && typeof openLookahead === 'function') {
       let decision; let asked = false;
-      Object.defineProperty(view, 'sim', { enumerable: true, get() { if (!asked) { asked = true; decision = openLookahead(host); } return decision ?? undefined; } });
+      Object.defineProperty(view, 'sim', { enumerable: true, get() { if (!asked) { asked = true; decision = openLookahead(reading); } return decision ?? undefined; } });
     }
     return cpu.choose(view);
   };
@@ -84,7 +86,7 @@ export function createCpu({ cpuId = DEFAULT_CPU_ID, matchId = null, seatId = nul
   // cpuModules replaces what preloadCpu loaded (tests only)
   const modules = cpuModules ?? Object.fromEntries(loaded);
   const host = lookaheadHost ?? loadedHost;
-  const usable = id => cpuAvailable(catalogEntry(id), { allowStale }) && (!catalogEntry(id).learned || Boolean(modules[id]) && (!catalogEntry(id).needsLookahead || Boolean(host)));
+  const usable = id => cpuAvailable(catalogEntry(id), { allowStale }) && (!catalogEntry(id).load || Boolean(modules[id]) && (!catalogEntry(id).needsLookahead || Boolean(host)));
   const switchTo = (to, reason, detail = {}) => {
     const record = { from: currentId, to, reason, ...detail };
     switches.push(record);

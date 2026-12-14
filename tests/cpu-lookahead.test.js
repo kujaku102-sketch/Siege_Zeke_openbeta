@@ -12,12 +12,18 @@ import { lookaheadHost } from '../src/cpu/lookahead/index.js';
 import { engineStateBehind } from '../src/cpu/lookahead/host.js';
 import { shareClone } from '../src/cpu/lookahead/sim.js';
 import beatZIG from '../src/cpu/zig/beatZIG.mjs';
+import deep from '../src/cpu/deep/deep.mjs';
 
 // The four checks that keep a CPU that reads ahead from using what its seat cannot see:
 //   1. the states and the moves do not depend on the hidden part of the match (another opponent deck, other hidden cards, another order of the seat's own deck: the same result)
 //   2. no real hidden card (its uid, its identity, its card id) is anywhere in what the CPU is handed
 //   3. the CPU's files are sealed: they import only their own folder, and what the CPU is given has no way to the match
 //   4. the CPU plays the matches the bench measured: SZbattlefield's compare-shipped (src/compare-shipped.mjs) on the released beatZIG gen3 and the game's, and tests/cpu-lookahead-match.test.js
+
+// The hosts the checks are made with: the one beatZIG reads with (the moves and states of gen3), and the one the deep CPU reads with (reads=full: a Sp, an effect, a card executed from the registry, mounting
+// and the other redeploys are moves too, and the windows a move opens are answered before the state is handed out). Both checks 1 and 2 are made on both.
+const withReads = reads => Object.freeze({ open: input => lookaheadHost.open({ ...input, reads }) });
+const HOSTS = [['basic reads', lookaheadHost], ['deep: reads=full', withReads(deep.simReads)]];
 
 const runtimeConfig = (matchId, seed, playerDeckId = 'red', aiDeckId = 'yellow') => ({ matchId, seatIds: ['player', 'ai'], seed, ruleVersion: '2.0', cardVersion: 'public',
   gameOptions: { mode: 'ai', playerDeckId, aiDeckId, playerUserId: 'doors_zx', aiUserId: 'doors_zx' } });
@@ -135,9 +141,9 @@ function firstDifference(a, b, at = '') {
 const seatsToCheck = ['player', 'ai'];
 const midGame = [[4242, 'start-orange', 'red', 30], [77, 'start-yellow', 'start-red', 45], [909, 'start-blue', 'start-green', 38]];
 
-for (const [seed, playerDeck, aiDeck, steps] of midGame) {
+for (const [hostName, host] of HOSTS) for (const [seed, playerDeck, aiDeck, steps] of midGame) {
   for (const seat of seatsToCheck) {
-    test(`1. another hidden world, the same decision (seed ${seed}, ${seat}, after ${steps} commands)`, () => {
+    test(`1. another hidden world, the same decision (seed ${seed}, ${seat}, after ${steps} commands) [${hostName}]`, () => {
       const session = sessionAt(runtimeConfig(`la-${seed}`, seed, playerDeck, aiDeck), steps);
       const real = realMatch(session, seat);
       const changed = withOtherHiddenWorld(real.authority, seat);
@@ -147,13 +153,13 @@ for (const [seed, playerDeck, aiDeck, steps] of midGame) {
       const a = decisionOn(real.authority, seat);
       const b = decisionOn(changed, seat);
       assert.deepEqual(b.port.query().value.observation, a.port.query().value.observation, 'what the seat sees is the same');
-      const x = everything(a.open(lookaheadHost)); const y = everything(b.open(lookaheadHost));
+      const x = everything(a.open(host)); const y = everything(b.open(host));
       assert.equal(firstDifference(x, y), null);
     });
   }
 }
 
-test('1. a match that began with another opponent deck gives the seat the same decision', () => {
+for (const [hostName, host] of HOSTS) test(`1. a match that began with another opponent deck gives the seat the same decision [${hostName}]`, () => {
   // the seed and the seat's own deck are the same; only the opponent's deck (so its hand, its deck order, and its deck id in the match) is another
   for (const seat of seatsToCheck) {
     const makeFor = other => {
@@ -164,7 +170,7 @@ test('1. a match that began with another opponent deck gives the seat the same d
     assert.notEqual(JSON.stringify(first.authority.engineState.players[otherSeat(seat)].hand.map(card => card.id)), JSON.stringify(second.authority.engineState.players[otherSeat(seat)].hand.map(card => card.id)), 'the opponents are not the same');
     const a = decisionOn(first.authority, seat); const b = decisionOn(second.authority, seat);
     if (JSON.stringify(a.port.query().value.observation) !== JSON.stringify(b.port.query().value.observation)) continue;   // the seat saw a difference: nothing to say
-    const x = everything(a.open(lookaheadHost)); const y = everything(b.open(lookaheadHost));
+    const x = everything(a.open(host)); const y = everything(b.open(host));
     assert.equal(firstDifference(x, y), null, `seat ${seat}`);
   }
 });
@@ -191,14 +197,14 @@ function hiddenNames(authority, seat) {
   return { names, cards: hidden };
 }
 
-for (const [seed, playerDeck, aiDeck, steps] of midGame) {
+for (const [hostName, host] of HOSTS) for (const [seed, playerDeck, aiDeck, steps] of midGame) {
   for (const seat of seatsToCheck) {
-    test(`2. no real hidden card is in what the CPU is handed (seed ${seed}, ${seat}, after ${steps} commands)`, () => {
+    test(`2. no real hidden card is in what the CPU is handed (seed ${seed}, ${seat}, after ${steps} commands) [${hostName}]`, () => {
       const session = sessionAt(runtimeConfig(`la-${seed}`, seed, playerDeck, aiDeck), steps);
       const real = realMatch(session, seat);
       const { names, cards } = hiddenNames(real.authority, seat);
       assert.ok(names.size > 10, 'there are hidden cards to look for');
-      const given = strings(everything(decisionOn(real.authority, seat).open(lookaheadHost)));
+      const given = strings(everything(decisionOn(real.authority, seat).open(host)));
       const found = [...names].filter(name => given.has(name));
       assert.deepEqual(found, [], 'real uids of hidden cards that the CPU can read');
       // the other side's deck is not named either: not as a deck id of the match, nor as the card ids of its real hidden cards listed anywhere but in the cards that were drawn for it
@@ -233,6 +239,23 @@ test('3. the files of the learned CPUs import only their own folder, and nothing
   }
 });
 
+const deepDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/cpu/deep');
+
+test('3. the files of the deep CPU import only their own folder, and nothing dynamic', () => {
+  const files = filesUnder(deepDir).filter(file => file.endsWith('.mjs'));
+  assert.ok(files.length >= 5);
+  for (const file of files) {
+    const source = readFileSync(file, 'utf8').replace(COMMENTS, '');
+    assert.equal(/\bimport\s*\(|\brequire\s*\(/.test(source), false, `${file}: dynamic import or require`);
+    assert.equal(/node:|\bprocess\.|\bglobalThis\b|\bfetch\b|\bwindow\b|\bdocument\b/.test(source), false, `${file}: reaches outside`);
+    for (const [, fromTarget, bareTarget] of source.matchAll(STATIC)) {
+      const target = fromTarget ?? bareTarget;
+      assert.ok(target.startsWith('./'), `${file}: imports ${target}`);
+      assert.equal(path.dirname(path.resolve(path.dirname(file), target)), deepDir, `${file}: ${target} is not in the deep folder`);
+    }
+  }
+});
+
 test('3. the lookahead host is imported by the catalog and the tests only, not by any file of a CPU', () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
   const users = filesUnder(root).filter(file => /\.(m?js)$/.test(file) && /lookahead\//.test(readFileSync(file, 'utf8').replace(COMMENTS, ''))).map(file => path.relative(root, file).split(path.sep).join('/'));
@@ -255,6 +278,26 @@ test('3. what a learned CPU is given has no way to the match', () => {
   assert.deepEqual(Object.keys(decision).sort(), ['after', 'branch', 'elapsedMs', 'intent', 'me', 'moves', 'now', 'samples', 'unsupported']);
   for (const key of ['authority', 'engineState', 'metadata', 'referenceState', 'journal']) assert.equal(key in decision, false);
   for (const key of ['authority', 'engineState', 'metadata', 'referenceState', 'journal']) assert.equal(key in seen[0], false);
+});
+
+test('3. what the deep CPU is given has no way to the match, and its reads are the ones the host opens with', () => {
+  const session = sessionAt(runtimeConfig('la-given-deep', 5), 20);
+  const seen = [];
+  const spy = { simReads: deep.simReads, create: () => ({ choose(view) { seen.push(view); return chooseSimpleAiIntent(view.query, view.commandId, view.queryAction); } }) };
+  const made = createCpu({ cpuId: 'deepT3', seatId: 'player', allowStale: true, cpuModules: { deepT3: spy, beatZIG: spy, lightZIG: spy }, lookaheadHost, clock: () => 0 });
+  assert.equal(made.value.id(), 'deepT3');
+  const port = session.port('player').value;
+  const query = port.query().value;
+  assert.equal(query.requiredInput, null);
+  made.value.policy(query, 'c1', input => port.queryAction(input), session.lookahead('player').value);
+  assert.equal(seen.length, 1);
+  assert.deepEqual(Object.keys(seen[0]).sort(), ['baseline', 'commandId', 'query', 'queryAction', 'seatId', 'sim']);
+  const decision = seen[0].sim;
+  assert.deepEqual(Object.keys(decision).sort(), ['after', 'branch', 'elapsedMs', 'intent', 'me', 'moves', 'now', 'samples', 'unsupported']);
+  for (const key of ['authority', 'engineState', 'metadata', 'referenceState', 'journal']) assert.equal(key in decision, false);
+  for (const key of ['authority', 'engineState', 'metadata', 'referenceState', 'journal']) assert.equal(key in seen[0], false);
+  // what a state is handed as: the views the host makes (players, who has won, whose turn, ... and the cards a delayed effect will destroy), never the engine state
+  assert.deepEqual(Object.keys(decision.now(0)).sort(), ['active', 'delayedEffects', 'firstPlayer', 'mode', 'phase', 'players', 'turnNumber', 'winner']);
 });
 
 test('3. a CPU that reads ahead and is given nothing to read ahead with plays as the lighter one, and says so', () => {
@@ -298,13 +341,13 @@ function* sweepStates(seeds, every) {
   }
 }
 
-test('2. over many states, nothing in what the CPU is handed names a real hidden card (uid or instance, alone or inside a longer id)', () => {
+for (const [hostName, host] of HOSTS) test(`2. over many states, nothing in what the CPU is handed names a real hidden card (uid or instance, alone or inside a longer id) [${hostName}]`, () => {
   let states = 0; let withMoves = 0;
   for (const { seed, step, session, seat } of sweepStates(10, 7)) {
     const real = realMatch(session, seat);
     const { cards } = hiddenNames(real.authority, seat);
     const numbers = new Set(cards.map(card => String(card.identity.instanceId).slice(2)));
-    const decision = lookaheadHost.open(real);
+    const decision = host.open(real);
     const text = JSON.stringify(everything(decision, 2, 3));
     states += 1; if (decision.moves.length > 1) withMoves += 1;
     for (const found of text.matchAll(/i:(\d+)(?!\d)/g)) assert.equal(numbers.has(found[1]), false, `seed ${seed} step ${step} ${seat}: ${found[0]} is a real hidden card`);
@@ -312,7 +355,7 @@ test('2. over many states, nothing in what the CPU is handed names a real hidden
   assert.ok(states > 100 && withMoves > 30, `${states} states, ${withMoves} with a choice`);
 });
 
-test('1. over many states, a changed hidden world gives the same decision', () => {
+for (const [hostName, host] of HOSTS) test(`1. over many states, a changed hidden world gives the same decision [${hostName}]`, () => {
   let states = 0;
   for (const { seed, step, session, seat } of sweepStates(8, 11)) {
     const real = realMatch(session, seat);
@@ -321,19 +364,19 @@ test('1. over many states, a changed hidden world gives the same decision', () =
     const queryA = a.port.query(); const queryB = b.port.query();
     assert.equal(queryA.ok && queryB.ok, true, `seed ${seed} step ${step} ${seat}: the changed world is a world`);
     assert.equal(firstDifference(queryA.value.observation, queryB.value.observation), null, 'what the seat sees is the same');
-    assert.equal(firstDifference(everything(a.open(lookaheadHost), 2, 3), everything(b.open(lookaheadHost), 2, 3)), null, `seed ${seed} step ${step} ${seat}`);
+    assert.equal(firstDifference(everything(a.open(host), 2, 3), everything(b.open(host), 2, 3)), null, `seed ${seed} step ${step} ${seat}`);
     states += 1;
   }
   assert.ok(states > 20);
 });
 
-test('the seat\'s own face-down cards are not hidden from it: they stay what they are, and so do the windows of them', () => {
+for (const [hostName, host] of HOSTS) test(`the seat's own face-down cards are not hidden from it: they stay what they are, and so do the windows of them [${hostName}]`, () => {
   let found = 0; let windows = 0;
   for (const { seed, step, session, seat } of sweepStates(14, 5)) {
     const real = realMatch(session, seat);
     const mine = ['front', 'back', 'registry', 'trash', 'ban'].flatMap(zone => real.authority.engineState.players[seat][zone].map(card => ({ card, zone }))).filter(({ card }) => card.faceDown === true);
     if (mine.length === 0) continue;
-    const state = engineStateBehind(lookaheadHost.open(real).now(0));
+    const state = engineStateBehind(host.open(real).now(0));
     for (const { card, zone } of mine) {
       const same = state.players[seat][zone].find(other => other.uid === card.uid);
       assert.ok(same, `seed ${seed} step ${step} ${seat}: the seat's own face-down ${card.uid} is still there`);

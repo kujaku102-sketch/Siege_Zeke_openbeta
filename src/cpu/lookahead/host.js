@@ -12,6 +12,10 @@
 //   decision.intent(id)  the runtime intent for move `id`, to be returned from choose()
 //   decision.elapsedMs() time since the decision was opened
 //
+// open({ authority, seat, deckLimit, reads }): `reads` is 'basic' (the default: the moves and the states beatZIG gen3 was made with) or { mode: 'basic' | 'full', weights, budget }: full also reads a Sp,
+// a card executed from the registry, a card effect, mounting and the other redeploys as moves (moves.js), and answers the windows a move leaves open before it hands the state out (windows.js,
+// with the weights the CPU gave, and at most `budget` tries; 0 = the way the game's own CPU answers them).
+//
 // A state is handed out as a view of it (see \`showing\` below): the cards of both sides' zones, the STR and memory, whose turn it is, who has won. The rest of the engine state (windows,
 // choices waiting, events, texts) stays on this side: it is what the engine tries a move on, and a CPU that reads ahead has no use for it.
 //
@@ -22,6 +26,7 @@ import { hydrateCard } from '../../game/core/prepare.js';
 import { DECK_OPTIONS } from '../../game/core/setup.js';
 import { catalog as moveCatalog, engineContext, entriesOf } from './candidates.js';
 import { expand } from './moves.js';
+import { settleWindows } from './windows.js';
 import { determinize, shareClone } from './sim.js';
 
 const now = () => globalThis.performance.now();
@@ -38,8 +43,10 @@ function ownDeckList(startOptions, me) {
 
 // A state, as a CPU is handed it: the cards of both sides' zones (with their STR and memory), whose turn it is, who has won. It is a view; the engine state it shows stays here.
 const shown = new WeakMap();
+// delayedEffects: the cards a delayed effect will destroy (type and card uid only, the uid being the re-drawn state's: references.js), which the evaluation of a CPU that reads the effects of cards counts out
 const showing = (state) => {
-  const view = Object.freeze({ players: state.players, winner: state.winner, active: state.active, turnNumber: state.turnNumber, phase: state.phase, firstPlayer: state.firstPlayer, mode: state.mode });
+  const doomed = (state.delayedEffects ?? []).filter((effect) => effect.type === 'destroy_card' && typeof effect.cardUid === 'string').map((effect) => Object.freeze({ type: effect.type, cardUid: effect.cardUid }));
+  const view = Object.freeze({ players: state.players, winner: state.winner, active: state.active, turnNumber: state.turnNumber, phase: state.phase, firstPlayer: state.firstPlayer, mode: state.mode, delayedEffects: Object.freeze(doomed) });
   shown.set(view, state);
   return view;
 };
@@ -54,9 +61,11 @@ export const engineStateBehind = stateOf;
 
 // authority: the real match (never handed out); seat: the deciding seat; samples: how many re-drawn states to offer;
 // deckLimit: how many cards the two decks held when the match began (the identity ledger numbers them first), given by the coordinator that holds the match.
-export function open({ authority, seat, deckLimit, samples = 4 }) {
+export function open({ authority, seat, deckLimit, samples = 4, reads = 'basic' }) {
   if (!Number.isSafeInteger(deckLimit) || deckLimit < 0) throw new Error('lookahead: deckLimit is the number of cards the decks held at the start');
   const started = now();
+  const readMode = typeof reads === 'string' ? reads : (reads?.mode ?? 'basic');
+  const settled = (copy) => (readMode === 'full' ? settleWindows(copy, { me, weights: reads?.weights, clone: shareClone, budget: reads?.budget }) : copy);
   const engine = authority.engineState;
   const metadata = authority.metadata;
   const seatIds = metadata.seatIds;
@@ -72,13 +81,12 @@ export function open({ authority, seat, deckLimit, samples = 4 }) {
   const planned = shareClone(sample(0));
   const context = engineContext(planned, metadata, seat);
   const entries = context.allowed ? moveCatalog(planned, metadata, seat) : [];
-  const expanded = expand(context, entries);
+  const expanded = expand(context, entries, { reads: readMode });
   // Moves that differ only in which free slot of a zone they take are the same move for a CPU that looks one move ahead: one of each is kept.
   const seen = new Set();
   const moves = expanded.moves.filter((move) => {
-    const key = [move.type, [...move.uids].sort().join(','), move.action.destination?.zone ?? '', move.action.target?.kind ?? ''].join('|');
-    if (seen.has(key)) return false;
-    seen.add(key);
+    if (seen.has(move.key)) return false;
+    seen.add(move.key);
     return true;
   }).map((move, id) => ({ ...move, id }));
   const unsupported = expanded.unsupported;
@@ -97,7 +105,7 @@ export function open({ authority, seat, deckLimit, samples = 4 }) {
 
   const apply = (copy, move) => {
     const result = applyPreparedRuntimeAction(copy, move.adapter, { metadata, referenceState: authority.referenceState });
-    return result.ok && ['applied-complete', 'applied-awaiting-input'].includes(result.value.kind) ? copy : null;
+    return result.ok && ['applied-complete', 'applied-awaiting-input'].includes(result.value.kind) ? settled(copy) : null;
   };
 
   return {
@@ -121,12 +129,11 @@ export function open({ authority, seat, deckLimit, samples = 4 }) {
       const planned = shareClone(state);
       const ctx = engineContext(planned, metadata, seatFor);
       const found = ctx.allowed ? moveCatalog(planned, metadata, seatFor) : [];
-      const expandedHere = expand(ctx, found);
+      const expandedHere = expand(ctx, found, { reads: readMode });
       const seenHere = new Set();
       const list = expandedHere.moves.filter((move) => {
-        const key = [move.type, [...move.uids].sort().join(','), move.action.destination?.zone ?? '', move.action.target?.kind ?? ''].join('|');
-        if (seenHere.has(key)) return false;
-        seenHere.add(key);
+        if (seenHere.has(move.key)) return false;
+        seenHere.add(move.key);
         return true;
       }).map((move, id) => ({ ...move, id }));
       return {

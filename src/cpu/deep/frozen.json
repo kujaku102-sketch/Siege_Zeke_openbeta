@@ -1,0 +1,24 @@
+{
+  "line": "deep",
+  "catalogId": "deepT3",
+  "what": "SZbattlefield cpus/deep.mjs with the spec deep?k=2&top=3&own=2&opp=1 (reads=full, budget 0), a search CPU: no weights, no rules it was learned under",
+  "source": {
+    "repository": "SZbattlefield",
+    "commit": "2de4f5a",
+    "files": {
+      "deep.mjs": "cpus/deep.mjs",
+      "eval.mjs": "cpus/lookahead/eval.mjs",
+      "playout.mjs": "cpus/lookahead/playout.mjs",
+      "loopguard.mjs": "cpus/learned/loopguard.mjs",
+      "reads.mjs": "cpus/lookahead.mjs (weightsOf, simReadsOf, without the persona and w_*)"
+    }
+  },
+  "files": {
+    "deep.mjs": "b22c724c94678d9c0c5cb380a0bf1db7e34aa8d9e48d8dccda5054e2ab3dc16c",
+    "eval.mjs": "cf1d52e1ab1366bbb1da4d2feaa9100be6ec82a1b04747ff8aa53cbf5b2cd2be",
+    "loopguard.mjs": "dded9594bf9c5b8628b6141713ab929319a80be7bb8ccacf1afbb846ca43993e",
+    "playout.mjs": "8ddb4871023007ac0579b14a6a9eac0d70f1c2e2ab2f660af654e1d924115b12",
+    "reads.mjs": "741303b019eb95df7d6b658f1eacf05b74024b5efd66c594177bafd7a9387d30"
+  },
+  "note": "sha256 of each file with line endings read as LF. Frozen: do not edit these files; a new spec or a newer deep is a new copy. The trusted side that opens its decisions (src/cpu/lookahead: host.js with reads=full, moves.js, windows.js) is the game's, not frozen."
+}
