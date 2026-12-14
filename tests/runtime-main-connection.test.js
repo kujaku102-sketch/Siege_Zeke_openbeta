@@ -71,7 +71,7 @@ function fakeRoot() {
   const listeners={};
   return {listeners,childNodes:[],firstChild:null,querySelector:()=>null,querySelectorAll:()=>[],
     ownerDocument:{defaultView:{setTimeout,clearTimeout},createElement:()=>({content:{childNodes:[]},set innerHTML(value){this.html=value;}})},
-    addEventListener(type,handler){listeners[type]=handler;},removeEventListener(){}};
+    addEventListener(type,handler){listeners[type]=handler;},removeEventListener(){},removeAttribute(){},setAttribute(){}};
 }
 
 test('main uses one lifecycle and bound surface, with no raw game/UID/undo fallback',()=>{
