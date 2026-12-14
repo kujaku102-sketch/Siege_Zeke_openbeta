@@ -10,7 +10,7 @@ const { chromium } = await loadPlaywright(module);
 const base = new URL(url).origin + "/";
 const features = new Set(["version", "errors", "scale", "speed"]);
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
-const browser = await chromium.launch({ channel: "msedge", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ channel: "msedge", headless: true });
 const errors = [], results = [];
 const debugOpen = (page) => page.locator('.r2-pager[data-page="debug"]').count();
 const optionsOpen = (page) => page.locator('[role=dialog][aria-label="オプション"]').count();
