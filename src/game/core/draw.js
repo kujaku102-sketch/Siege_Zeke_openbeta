@@ -63,7 +63,9 @@ export function resumeMandatoryDrawContinuation(state) {
   if (continuation.placementOutcome === "placed" && !continuation.successEffectDone) {
     continuation.successEffectDone = true;
     const player = state.players[continuation.playerId];
+    const strBefore = player.fortressStr;
     player.fortressStr = Math.min(userMaxStr(player), player.fortressStr + 3);
+    if (player.fortressStr > strBefore) emitGameEvent(state, { type: "user_recovered", playerId: continuation.playerId, ownerId: continuation.playerId, sourcePlayerId: continuation.playerId, sourceUid: continuation.sourceUid ?? null, amount: player.fortressStr - strBefore, strBefore, strAfter: player.fortressStr });
     drawCards(state, continuation.playerId, 1);
     addLog(state, `${continuation.sourceName}: ドラッグ成功。自分ユーザーを3回復し、1枚ドロー。`, "effect");
     if (hasMandatoryDrawChildWork(state)) return true;
