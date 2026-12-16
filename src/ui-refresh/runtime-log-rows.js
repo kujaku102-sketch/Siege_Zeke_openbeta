@@ -33,8 +33,16 @@ export function repeatedStatIds(events) {
 
 // The card a row is headed by: what acted. A hit (damage, combat, an attack) names its target in its own line, so with
 // no known source (a spell already gone to the trash) it has no head card, rather than its target named twice.
-const HITS = new Set(['card_damaged', 'user_damaged', 'combat_resolved', 'attack_declared']);
+const HITS = new Set(['card_damaged', 'user_damaged', 'user_recovered', 'combat_resolved', 'attack_declared']);
 export const rowCard = event => HITS.has(event.type) ? event.source ?? null : event.source ?? event.target;
+
+// A STAT row's words: the measure and its numbers. The card is the row's own (its card column, the head), not named again.
+const statText = event => `${event.metric.replace('current', '').toUpperCase()} ${event.before}→${event.after}`;
+// An incident (rulebook 5.3) in one line: the threshold reached, what the user whose STR fell gains, who draws. Only
+// the threshold and seats are told; the card drawn is the draw's own row (face down to the opponent).
+const incidentText = (event, viewerSeat) => `インシデント（STR ${event.threshold}以下）：メモリ上限+1・アクティブメモリ1回復、${
+  viewerSeat === undefined ? 'その相手' : event.drawerSeat === viewerSeat ? '自分' : '相手'}がカードを1枚引く`;
+const SECURITY_REST = '[セキュリティ]待機でスリープ';
 
 export function runtimeEventText(event) {
   const name = value => value?.name ?? (value?.kind === 'user' ? 'ユーザー' : 'カード');
@@ -45,16 +53,19 @@ export function runtimeEventText(event) {
     case 'attack_declared': return `${name(event.source)} → ${name(event.target)} 攻撃宣言`;
     case 'combat_resolved': return `${name(event.source)} → ${name(event.target)} ${event.damage}ダメージ${delta(event.targetStrBefore, event.targetStrAfter)} ／ ${name(event.source)}に${event.counterDamage}ダメージ${delta(event.sourceStrBefore, event.sourceStrAfter)}`;
     case 'card_damaged': case 'user_damaged': return `${name(event.source)} → ${name(event.target)} ${event.amount}ダメージ${delta(event.before, event.after)}`;
+    case 'user_recovered': return `${name(event.source)} → ${name(event.target)} ${event.amount}回復${delta(event.before, event.after)}`;
+    case 'incident_triggered': return `${name(event.target)} ${incidentText(event)}${delta(event.before, event.after)}`;
+    case 'security_rested': return `${name(event.target)} ${SECURITY_REST}`;
     case 'card_destroyed': return `${name(event.target)} 破壊`;
     case 'card_moved': {
       const zone = location => location.kind === 'unobserved' ? '非表示領域'
         : location.kind === 'mounted' ? 'レイヤー' : location.zone;
       return `${name(event.target ?? event.source)} ${zone(event.from)}→${zone(event.to)}`;
     }
-    case 'stat_changed': return `${name(event.target)} ${event.metric.replace('current', '')} ${event.before}→${event.after}`;
+    case 'stat_changed': return statText(event);
     case 'choice_required': return '対象選択待ち';
     case 'choice_resolved': return '対象選択を解決';
-    case 'user_ability_feedback': return `固有能力 ${abilityNames[event.abilityKey] ?? event.abilityKey}`;
+    case 'user_ability_feedback': return `固有能力 ${event.abilityName ?? abilityNames[event.abilityKey] ?? event.abilityKey}`;
     case 'result_locked': return '勝敗固定・宣言済み処理を解決中';
     case 'result_finished': return event.outcome.kind === 'draw' ? '引き分け' : '対局終了';
     default: return '';
@@ -110,10 +121,12 @@ export function logEntry(event, viewerSeat) {
       ...dmg('反撃 ', event.counterDamage), ...str('自 STR', event.sourceStrBefore, event.sourceStrAfter)] };
     case 'card_damaged': case 'user_damaged': return { tag: 'DAMAGE', tone: 'dmg', text: `→ ${name(event.target)}`,
       nums: [...dmg('', event.amount), ...str('STR', event.before, event.after)] };
+    case 'user_recovered': return { tag: 'HEAL', text: `→ ${name(event.target)} ${event.amount}回復`, nums: str('STR', event.before, event.after) };
+    case 'incident_triggered': return { tag: 'INCIDENT', text: incidentText(event, viewerSeat), nums: str('STR', event.before, event.after) };
+    case 'security_rested': return { tag: 'SECURITY', text: SECURITY_REST };
     case 'card_destroyed': return { tag: 'BREAK', tone: 'brk', text: `${name(event.target)} 破壊` };
     case 'card_moved': return { tag: 'MOVE', text: moveText(event, name) };
-    case 'stat_changed': return { tag: 'STAT', text: name(event.target),
-      nums: str(event.metric.replace('current', '').toUpperCase(), event.before, event.after) };
+    case 'stat_changed': return { tag: 'STAT', text: statText(event) };
     case 'choice_required': case 'choice_resolved': return { tag: 'CHOICE', text: runtimeEventText(event), system: true };
     case 'user_ability_feedback': return { tag: 'ABILITY', text: runtimeEventText(event) };
     case 'result_locked': case 'result_finished': return { tag: 'RESULT', text: runtimeEventText(event), system: true };
