@@ -56,6 +56,9 @@ export function routeClick(event, c) {
   if (event.target.closest('.live-guide-speech') && !event.target.closest('button')) return c.tapGuide?.();
   // On a line only to read, anywhere else but a button turns it too (runtime-match-surface.js, tapAnywhere).
   if (c.tapAnywhere?.(event)) return;
+  // The log is read over the match: a tap beside it closes it and does nothing else, so the hand and the board
+  // under it cannot be played through it. Its own buttons (and the log button) still work.
+  if (latest?.model?.ui.logOpen && !event.target.closest('.r2-log') && !event.target.closest('[data-runtime-log]')) return act(ui.toggleLog());
   const target =event.target.closest('button') ?? (c.boardStyle === 'wireframe' ? event.target.closest('[data-wire-hit]') : null);
   if (!target) {
     if (latest?.interactionRequest) {
@@ -67,6 +70,9 @@ export function routeClick(event, c) {
   }
   const button = BUTTONS.find(([attribute]) => target.hasAttribute(attribute));
   if (button) return button[1](c, target);
+  // A choice put away (its window collapsed) is not answered from the hand: a hand card then only opens its detail,
+  // and the pick is made once the window is open again.
+  if (latest?.collapsed && target.closest('.r2-hand') && target.hasAttribute('data-card-ref')) return act(ui.showDetail(target.dataset.cardRef));
   if (latest?.interactionRequest) {
     const card = target.closest('[data-card-ref]');
     const fortress = target.closest('[data-fortress]');

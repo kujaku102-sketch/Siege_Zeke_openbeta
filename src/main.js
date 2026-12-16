@@ -550,6 +550,8 @@ attachRowScroll(root,{selector:DECK_ROWS,drag:DECK_ROWS});
 document.addEventListener('keydown',event => {if (event.key === 'Escape' && !event.target.closest?.('[data-match-root]')) {
   if (host.online.confirming) {host.online.confirming = false;return renderShell();}
   if (host.debug) return closeDebug();
+  // In a match with no window of the page over it, the key is the match's (its log, its pick), wherever the focus fell.
+  if (host.screen === 'game' && surface && !host.options && !host.catalogOpen && !host.deckBuilder.open) return surface.escape();
   const back = escapeScreen(host.screen,{overlayOpen:host.options || host.deckBuilder.open || host.catalogOpen,named:Boolean(host.online.profile)});
   if (back) return goTo(back);
   host.options = false;host.deckBuilder.detailId = null;renderShell();}});

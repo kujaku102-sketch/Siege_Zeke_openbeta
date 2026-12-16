@@ -456,6 +456,9 @@ export function mountRuntimeMatch({ root, session, viewerSeat, view = 'pc', aiSe
   const pointer = attachSurfacePointer({ root, listener, ui, act, render, latest: () => latest,
     schedule, cancel: timers.cancel, handDrag, handDock: () => handDock, selectionPeek, scenes, queueLayout,
     suppress: pointerId => { suppressedPointerId = pointerId; } });
+  // Escape closes the log, or steps back (a pick, a draft, a collapsed choice). The page hands it over too when the
+  // focus is on no control of the match (main.js): a tap on the log's text or the bare board leaves it on <body>.
+  const escape = () => latest?.model.ui.logOpen ? act(ui.toggleLog()) : act(ui.back());
   listener('keydown', event => {
     if ((event.key === 'ArrowRight' || event.key === 'ArrowLeft') && event.target.closest?.('.live-guide')) {
       event.preventDefault(); turnGuidePage(event.key === 'ArrowRight' ? 1 : -1); return;
@@ -467,9 +470,7 @@ export function mountRuntimeMatch({ root, session, viewerSeat, view = 'pc', aiSe
     if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[data-wire-hit]')) {
       event.preventDefault(); event.target.dispatchEvent(new MouseEvent('click',{bubbles:true})); return;
     }
-    if (event.key !== 'Escape') return;
-    if (latest?.model.ui.logOpen) act(ui.toggleLog());
-    else act(ui.back());
+    if (event.key === 'Escape') escape();
   });
   const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(queueLayout) : null;
   observer?.observe(root);
@@ -491,6 +492,7 @@ export function mountRuntimeMatch({ root, session, viewerSeat, view = 'pc', aiSe
   const surface = Object.freeze({
     refresh() { const read = ui.read(); render(read); opponents.startCpu(latest); opponents.startTutorial(); return read; },
     configure(options) { if (options.renderQuality) scenes.setRenderQuality(options.renderQuality); if (typeof options.lowGpu === 'boolean') { lowGpu = options.lowGpu; scenes.setLowGpu(lowGpu); } if (options.view) view = options.view; if (typeof options.effectsEnabled === 'boolean') effectsEnabled = options.effectsEnabled; if (typeof options.tapDetails === 'boolean') tapDetails = options.tapDetails; if (options.online !== undefined) online = options.online; if (options.avatars !== undefined) avatars = options.avatars; return this.refresh(); },
+    escape() { if (!disposed) escape(); },
     startAi() { return opponents.startAi(); },
     // The CPU's timing for the match log (surface-opponents.js), null with no CPU seat.
     cpuStats() { return opponents.cpuStats(); },

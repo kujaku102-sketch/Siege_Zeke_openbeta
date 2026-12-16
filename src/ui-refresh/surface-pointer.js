@@ -14,6 +14,8 @@ export function attachSurfacePointer({ root, listener, ui, act, render, latest, 
     suppress(null);
     if (event.button !== 0 || event.target.closest('[data-ability-help]')) return;
     stopPress();
+    // Under the open log nothing is pressed or dragged: the click that follows only closes the log (surface-clicks.js).
+    if (latest()?.model?.ui.logOpen && !event.target.closest('.r2-log')) return;
     const choice = event.target.closest('.runtime-selection-option');
     // A peek opened by long press stays until the next touch, which only closes it.
     if (selectionPeek.open() && event.pointerType !== 'mouse') { selectionPeek.hide(); suppress(event.pointerId); return; }
