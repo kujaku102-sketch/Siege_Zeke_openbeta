@@ -351,9 +351,10 @@ test('OC normal port keeps explicit slot/source/resources before choice, pays on
 });
 test('magazine normal port confirmation and exact layer continuation retain untouched layers and reject invalid/stale options',()=>{
   for(const accept of [false,true]){
-    const {lifecycle,session,port}=setup(),host=seatView(port.query().value).hand.cards[0].cardRef;
-    submit(port,plan(port,'executeCard',host,option=>option.zone==='front'));
-    const first=add(session,port,'SZTB-091');submit(port,plan(port,'executeCard',first,option=>option.hostRef===host));
+    // 3.4: an ordinary mount puts one Code under an Ob. The first Code comes in as a layered material (6.3), the second is the ordinary mount.
+    const {lifecycle,session,port}=setup(),first0=add(session,port,'SZTB-091'),lyd=add(session,port,'SZTB-092');
+    submit(port,plan(port,'executeLayered',lyd));
+    const stack=seatView(port.query().value).front.cards[0],host=stack.cardRef,first=stack.mounted[0].cardRef;
     const second=add(session,port,'SZTB-091');submit(port,plan(port,'executeCard',second,option=>option.hostRef===host));
     const source=add(session,port,'SZTB-099'),before=port.query().value,memory=seatView(before).memory.current;
     const action=plan(port,'executeSpell',source);assert.deepEqual(port.query().value,before);submit(port,action);

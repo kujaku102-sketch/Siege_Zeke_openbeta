@@ -73,6 +73,7 @@ export function resolveIncidents(state, victimId, strBefore) {
     victim.memory += 1;
     drawCards(state, drawerId, 1);
     addLog(state, `INCIDENT ${threshold}: ${victim.user.name}のメモリ上限+1・アクティブメモリ1回復、${drawer.user.name}が1ドロー。`, "incident");
+    emitGameEvent(state, { type: "incident_triggered", playerId: victimId, ownerId: victimId, drawerId, threshold, strBefore, strAfter: victim.fortressStr });
   }
 }
 

@@ -71,6 +71,16 @@ export function projectRuntimeEventBatch(before, after, command, receipt, viewer
       turnNumber: last.view.turnNumber, actorSeat: command.actorSeat, ...threadTag, ...fields
     });
   };
+  // The rows of what happened inside the command (the engine's own events, and the moves and stat changes found by comparing the two states) are put in the order
+  // it happened: an engine event has its place in the command (its position among the fresh events), and a move the engine reports by an event of its own
+  // (a draw, a card sent to the trash...) comes right after that event. A move with no such event (the card executed, the layers it took) is the command's own step and goes
+  // first. Where two rows have the same place, their order is the order they were found in.
+  const deferred = [];
+  const defer = (place, type, fields = {}) => { deferred.push({ place, order: deferred.length, tag: threadTag, type, fields }); };
+  const flushDeferred = () => {
+    for (const row of deferred.sort((x, y) => x.place - y.place || x.order - y.order)) { threadTag = row.tag; emit(row.type, row.fields); }
+    deferred.length = 0;
+  };
   // A trigger thread resolves simultaneous triggers one by one. Engine trigger ids stay
   // inside; readers get the item's place in its thread.
   const threadBefore = before.engineState.triggerThread, threadAfter = after.engineState.triggerThread;
@@ -109,33 +119,33 @@ export function projectRuntimeEventBatch(before, after, command, receipt, viewer
     const serial = Number(String(event.id).replace(/^EV-/, ''));
     return Number.isSafeInteger(serial) && serial > (before.engineState.triggerSerial ?? 0);
   });
-  for (const event of fresh) {
+  for (const [place, event] of fresh.entries()) {
     const itemRef = event.threadItemId ? threadItemRef(event.threadId, event.threadItemId) : null;
     threadTag = itemRef ? { threadId: event.threadId, threadItemId: itemRef } : {};
     const actorSeat = seat(event.playerId) ?? command.actorSeat;
     const turnNumber = event.turnNumber ?? last.view.turnNumber;
     const card = subject(event.cardUid);
-    if (event.type === 'turn_started') emit('turn_started', { actorSeat, turnNumber });
+    if (event.type === 'turn_started') defer(place, 'turn_started', { actorSeat, turnNumber });
     else if (event.type === 'attack_declared') {
       const target = subject(event.targetUid) ?? (['player-fortress', 'ai-fortress'].includes(event.targetUid)
         ? { kind: 'user', seatId: after.metadata.seatIds.find(id => id !== actorSeat) } : null);
-      if (card) emit('attack_declared', { actorSeat, turnNumber, source: card, target });
+      if (card) defer(place, 'attack_declared', { actorSeat, turnNumber, source: card, target });
     } else if (event.type === 'combat_resolved' && card) {
-      emit('combat_resolved', { actorSeat, turnNumber, source: card, target: subject(event.targetUid),
+      defer(place, 'combat_resolved', { actorSeat, turnNumber, source: card, target: subject(event.targetUid),
         damage: event.damage, counterDamage: event.counterDamage,
         sourceStrBefore: event.sourceStrBefore, sourceStrAfter: event.sourceStrAfter,
         targetStrBefore: event.targetStrBefore, targetStrAfter: event.targetStrAfter });
     } else if (event.type === 'card_damaged' && card) {
-      emit('card_damaged', { actorSeat: seat(event.sourcePlayerId) ?? command.actorSeat,
+      defer(place, 'card_damaged', { actorSeat: seat(event.sourcePlayerId) ?? command.actorSeat,
         turnNumber, source: subject(event.sourceUid),
         target: card, amount: event.amount, before: event.strBefore, after: event.strAfter });
     } else if (event.type === 'user_damaged') {
-      emit('user_damaged', { actorSeat: seat(event.sourcePlayerId) ?? command.actorSeat,
+      defer(place, 'user_damaged', { actorSeat: seat(event.sourcePlayerId) ?? command.actorSeat,
         turnNumber, source: subject(event.sourceUid),
         target: { kind: 'user', seatId: actorSeat }, amount: event.amount,
         before: event.strBefore, after: event.strAfter });
     } else if (event.type === 'card_destroyed' && card) {
-      emit('card_destroyed', { actorSeat, turnNumber, target: card });
+      defer(place, 'card_destroyed', { actorSeat, turnNumber, target: card });
     } else if (event.type === 'user_ability_feedback') {
       const projectTarget = target => {
         if (!target) return null;
@@ -159,12 +169,45 @@ export function projectRuntimeEventBatch(before, after, command, receipt, viewer
         return target ? [{ kind: step.kind, target, before: step.before, after: step.after,
           ...(step.kind === 'multiply' ? { factor: step.factor } : {}) }] : [];
       });
-      if (steps.length) emit('user_ability_feedback', {
+      // the log row names the ability, so the name goes with the event (the rows module has no data behind it)
+      const ownerUser = after.engineState.players?.[event.ownerPlayerId]?.user;
+      const abilityName = ownerUser?.abilityKey === event.abilityKey && typeof ownerUser.abilityName === 'string' ? ownerUser.abilityName : null;
+      if (steps.length) defer(place, 'user_ability_feedback', {
         actorSeat: seat(event.ownerPlayerId), affectedSeat: seat(event.affectedPlayerId),
-        abilityKey: event.abilityKey, branch: event.branch, steps
+        abilityKey: event.abilityKey, ...(abilityName ? { abilityName } : {}), branch: event.branch, steps
       });
+    } else if (event.type === 'user_recovered') {
+      defer(place, 'user_recovered', { actorSeat: seat(event.sourcePlayerId) ?? command.actorSeat,
+        turnNumber, source: subject(event.sourceUid),
+        target: { kind: 'user', seatId: actorSeat }, amount: event.amount,
+        before: event.strBefore, after: event.strAfter });
+    } else if (event.type === 'incident_triggered') {
+      defer(place, 'incident_triggered', { actorSeat, turnNumber,
+        target: { kind: 'user', seatId: actorSeat }, drawerSeat: seat(event.drawerId), threshold: event.threshold,
+        before: event.strBefore, after: event.strAfter });
+    } else if (event.type === 'security_rested' && card) {
+      defer(place, 'security_rested', { actorSeat, turnNumber, target: card });
     }
   }
+  // where a card's move belongs among the rows: right after the last engine event that moved it (not card_placed: the engine raises that one after the login of the card has resolved)
+  const moveEvents = new Set(['card_drawn', 'card_moved', 'card_destroyed', 'card_effect_placed', 'card_generated', 'registry_left']);
+  const movedAt = new Map();
+  for (const [place, event] of fresh.entries()) {
+    if (!moveEvents.has(event.type)) continue;
+    for (const uid of [event.cardUid, ...(event.cardUids ?? [])]) if (typeof uid === 'string') movedAt.set(uid, place);
+  }
+  const placeOfMove = uid => movedAt.has(uid) ? movedAt.get(uid) + 0.5 : -0.5;
+  // the STR change a damage row of this command already shows (the strBefore/strAfter of its events, in order): the same change is not a row of its own
+  const strChains = new Map();
+  for (const row of deferred) {
+    const pairs = row.type === 'card_damaged' ? [[row.fields.target, row.fields.before, row.fields.after]]
+      : row.type === 'combat_resolved' ? [[row.fields.target, row.fields.targetStrBefore, row.fields.targetStrAfter], [row.fields.source, row.fields.sourceStrBefore, row.fields.sourceStrAfter]] : [];
+    for (const [card, from, to] of pairs) if (card?.cardRef && Number.isFinite(from) && Number.isFinite(to)) strChains.set(card.cardRef, [...(strChains.get(card.cardRef) ?? []), [from, to]]);
+  }
+  const strExplained = (cardRef, from, to) => {
+    const chain = strChains.get(cardRef);
+    return Boolean(chain) && chain[0][0] === from && chain.at(-1)[1] === to && chain.every((link, index) => index === 0 || chain[index - 1][1] === link[0]);
+  };
   threadTag = commandItem;
   // A card that comes into view from a hidden hand is still known to come from that hand:
   // the hand's public count drops by one. Only the counts are read, never the hand itself.
@@ -179,25 +222,26 @@ export function projectRuntimeEventBatch(before, after, command, receipt, viewer
   for (const [uid, card] of last.byUid) {
     const previous = first.byUid.get(uid);
     if (!previous) {
-      emit('card_moved', { source: null, target: cardSummary(card),
+      defer(placeOfMove(uid), 'card_moved', { source: null, target: cardSummary(card),
         from: card.location?.zone === 'hand' ? { kind: 'unobserved' } : hiddenOrigin(card), to: structuredClone(card.location) });
       continue;
     }
     if (JSON.stringify(previous.location) !== JSON.stringify(card.location)) {
-      emit('card_moved', { source: cardSummary(previous), target: cardSummary(card),
+      defer(placeOfMove(uid), 'card_moved', { source: cardSummary(previous), target: cardSummary(card),
         from: structuredClone(previous.location), to: structuredClone(card.location) });
     }
     if (card.faceDown || previous.faceDown) continue;
     for (const metric of ['currentAtk', 'currentStr', 'currentCost']) {
-      if (card.computed[metric] !== previous.computed[metric]) emit('stat_changed', {
+      if (card.computed[metric] !== previous.computed[metric] && !(metric === 'currentStr' && strExplained(card.cardRef, previous.computed[metric], card.computed[metric]))) defer(placeOfMove(uid), 'stat_changed', {
         target: cardSummary(card), metric, before: previous.computed[metric], after: card.computed[metric]
       });
     }
   }
   for (const [uid, previous] of first.byUid) {
-    if (!last.byUid.has(uid)) emit('card_moved', { source: cardSummary(previous), target: null,
+    if (!last.byUid.has(uid)) defer(placeOfMove(uid), 'card_moved', { source: cardSummary(previous), target: null,
       from: structuredClone(previous.location), to: { kind: 'unobserved' } });
   }
+  flushDeferred();
   openThread();
   const oldChoice = buildRequiredInput(before, viewerSeat);
   const newChoice = buildRequiredInput(after, viewerSeat);
@@ -218,7 +262,8 @@ export function projectRuntimeEventBatch(before, after, command, receipt, viewer
   // Present only when the game ended by a forfeit: 'concede' (a user's) or 'disconnect' (the server's judgement). A result by the rules has none.
   const reason = () => after.engineState.victory.finishReason ? { reason: after.engineState.victory.finishReason } : {};
   // A forfeit locks and finishes at once: that is one event, result_finished, not a lock with declared effects left to resolve.
-  if (!before.engineState.victory?.lockedOutcome && after.engineState.victory?.lockedOutcome && !after.engineState.victory.finishReason) {
+  if (!before.engineState.victory?.lockedOutcome && after.engineState.victory?.lockedOutcome && !after.engineState.victory.finishReason
+    && !after.engineState.victory.finished) {
     emit('result_locked', { outcome: outcome() });
   }
   if (!before.engineState.victory?.finished && after.engineState.victory?.finished) {

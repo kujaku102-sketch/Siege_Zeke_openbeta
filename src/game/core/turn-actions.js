@@ -2,7 +2,7 @@ import { isObCard } from "../card-types.js";
 import { queueMemoryLimitIncreasePrompt } from "./scripts.js";
 import { addLog, fail, newActionBlock } from "./shared.js";
 import { cardHasKeyword } from "./stats.js";
-import { emitUserAbilityFeedback } from "./triggers.js";
+import { emitGameEvent, emitUserAbilityFeedback } from "./triggers.js";
 import { getMaxMemory } from "../effects/generic/cost.js";
 import { setCardSleeping } from "../effects/generic/placement.js";
 
@@ -14,6 +14,7 @@ export function restSecurity(state, playerId, uid) {
   if (card.sleep) return fail(state, "既にスリープしている。", false);
   setCardSleeping(state, playerId, card);
   addLog(state, `${card.name}を[セキュリティ]待機でスリープ。`, "action");
+  emitGameEvent(state, { type: "security_rested", playerId, ownerId: card.owner ?? playerId, cardUid: card.uid, cardId: card.id, cardName: card.name });
   return true;
 }
 

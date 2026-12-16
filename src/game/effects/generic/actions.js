@@ -10,6 +10,7 @@ import { hydrateCard } from "../../core/prepare.js";
 import { queueMemoryLimitIncreasePrompt } from "../../core/scripts.js";
 import { addLog, findCard, otherPlayer, shuffle, payMemory } from "../../core/shared.js";
 import { addCounterToTargets } from "../../core/counters.js";
+import { emitGameEvent } from "../../core/triggers.js";
 import { userMaxStr } from "../../core/stats.js";
 import { runtimeSpecCondition, runtimeSpecMatchesCard, runtimeSpecTargets, runtimeSpecValue } from "./action-values.js";
 import { getMaxMemory, ownLayerEntries } from "./cost.js";
@@ -107,11 +108,13 @@ export function executeRuntimeActions(state, playerId, source, actions, { target
       const before = player.fortressStr;
       player.fortressStr = Math.min(userMaxStr(player), player.fortressStr + amount);
       addLog(state, `${source.name}: 自分ユーザーを${player.fortressStr - before}回復。`, "effect");
+      if (player.fortressStr > before) emitGameEvent(state, { type: "user_recovered", playerId, ownerId: playerId, sourcePlayerId: playerId, sourceUid: source.uid, amount: player.fortressStr - before, strBefore: before, strAfter: player.fortressStr });
     } else if (action.type === "recover_damage" && action.target === "enemy_user") {
       const opponent = state.players[enemyId];
       const before = opponent.fortressStr;
       opponent.fortressStr = Math.min(userMaxStr(opponent), opponent.fortressStr + amount);
       addLog(state, `${source.name}: 相手ユーザーを${opponent.fortressStr - before}回復。`, "effect");
+      if (opponent.fortressStr > before) emitGameEvent(state, { type: "user_recovered", playerId: enemyId, ownerId: enemyId, sourcePlayerId: playerId, sourceUid: source.uid, amount: opponent.fortressStr - before, strBefore: before, strAfter: opponent.fortressStr });
     } else if (action.type === "discard" && action.target === "own_hand_all") {
       const discarded = player.hand.splice(0);
       for (const discardedCard of discarded) moveCardToTrash(state, playerId, discardedCard, source.name);
