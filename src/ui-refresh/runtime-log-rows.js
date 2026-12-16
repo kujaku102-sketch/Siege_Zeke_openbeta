@@ -6,7 +6,35 @@ export const names = { install: 'インストール', executeCard: '実行', exe
   // v2.4 opening: the opponent's decision is reported as one hidden kind (keep or redraw is not shown).
   keepOpeningHand: 'キープ', openingDecision: '開始手札の決定',
   executeSpell:'スペル実行',mountCard:'マウント',setScript:'Script設置',executeRegistry:'レジストリ実行',activateCardEffect:'効果起動',
-  sandboxAddCard: 'カード追加', answerChoice: '対象確定', declineChoice: '見送る' };
+  sandboxAddCard: 'カード追加', sandboxSelectActiveSeat: '手番の切り替え', answerChoice: '対象確定', declineChoice: '見送る' };
+
+// A user's ability by the name its card shows (USER_CARDS' abilityName in src/data/cards.js), not its key.
+// Copied here, since this module imports nothing.
+export const abilityNames = Object.freeze({ turbo: 'ターボ・ブースト！', mono_color: 'モノカラー・ユナイト',
+  registry_liberty: 'レジストリバティ', recovery_boot: 'リカバリーブート', dimension_innovation: '異次元のイノベーション',
+  do_or_isnt: "DO OR is'NT", trash_never_empty: '*ゴミ箱は空にならない*', kickass: '?KickASS?', watching_you: 'Watching you' });
+
+// A STR change already told by a damage row of the same play: the play's closing STAT row repeats it (the same card,
+// the same STR after), so it is left out. A STR change that damage does not explain (a heal, a mount) stays.
+export function repeatedStatIds(events) {
+  const repeated = new Set(), lastDamage = new Map();
+  for (const event of events) {
+    const key = ref => `${event.commandId}|${ref}`;
+    if (event.type === 'card_damaged' && event.target?.cardRef) lastDamage.set(key(event.target.cardRef), event.after);
+    if (event.type === 'combat_resolved') {
+      if (event.target?.cardRef) lastDamage.set(key(event.target.cardRef), event.targetStrAfter);
+      if (event.source?.cardRef) lastDamage.set(key(event.source.cardRef), event.sourceStrAfter);
+    }
+    if (event.type === 'stat_changed' && event.metric === 'currentStr' && event.target?.cardRef
+      && lastDamage.has(key(event.target.cardRef)) && lastDamage.get(key(event.target.cardRef)) === event.after) repeated.add(event.eventId);
+  }
+  return repeated;
+}
+
+// The card a row is headed by: what acted. A hit (damage, combat, an attack) names its target in its own line, so with
+// no known source (a spell already gone to the trash) it has no head card, rather than its target named twice.
+const HITS = new Set(['card_damaged', 'user_damaged', 'combat_resolved', 'attack_declared']);
+export const rowCard = event => HITS.has(event.type) ? event.source ?? null : event.source ?? event.target;
 
 export function runtimeEventText(event) {
   const name = value => value?.name ?? (value?.kind === 'user' ? 'ユーザー' : 'カード');
@@ -26,7 +54,7 @@ export function runtimeEventText(event) {
     case 'stat_changed': return `${name(event.target)} ${event.metric.replace('current', '')} ${event.before}→${event.after}`;
     case 'choice_required': return '対象選択待ち';
     case 'choice_resolved': return '対象選択を解決';
-    case 'user_ability_feedback': return `固有能力 ${event.abilityKey}`;
+    case 'user_ability_feedback': return `固有能力 ${abilityNames[event.abilityKey] ?? event.abilityKey}`;
     case 'result_locked': return '勝敗固定・宣言済み処理を解決中';
     case 'result_finished': return event.outcome.kind === 'draw' ? '引き分け' : '対局終了';
     default: return '';
@@ -101,7 +129,9 @@ export function runtimeLogRows(events, viewerSeat) {
   const badgeText = badge => badge.tone === 'str' ? `${badge.label} ${badge.before}→${badge.after}` : badge.text;
   const rows = [];
   let thread = null;
+  const repeated = repeatedStatIds(events);
   for (const event of events) {
+    if (repeated.has(event.eventId)) continue;
     if (thread && (event.type === 'choice_required' || event.type === 'choice_resolved')) continue;
     if (event.type === 'action_committed' && event.actionType === 'answerChoice') continue;
     if (event.type === 'thread_started') {
@@ -116,7 +146,7 @@ export function runtimeLogRows(events, viewerSeat) {
       rows.push({ turn: event.turnNumber, side: side(item.controllerSeat), tag: 'THREAD', card: cardName(item.card) ?? '誘発', text: item.timing ?? '' });
     }
     const entry = logEntry(event, viewerSeat);
-    const card = cardName(event.source ?? event.target);
+    const card = cardName(rowCard(event));
     rows.push({ turn: event.turnNumber, side: entry.system ? 'system' : side(item ? item.controllerSeat : seatOf(event)),
       tag: entry.tag, ...(card ? { card } : {}), text: entry.text,
       ...(entry.nums?.length ? { numbers: entry.nums.map(badgeText) } : {}) });
