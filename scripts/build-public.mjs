@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -15,7 +16,11 @@ const approvedCardCount = config.publicCardPool.cardCount;
 if (!Number.isInteger(approvedCardCount) || ids.length !== approvedCardCount || new Set(ids).size !== approvedCardCount) throw new Error(`public card library must contain the approved ${approvedCardCount} unique STD IDs (found ${ids.length})`);
 if (config.release.environment !== "staging" || config.release.productionApproved !== false) throw new Error("invalid staging release boundary");
 await rm(dist, { recursive: true, force: true });
-execFileSync(process.execPath, [viteCli, "build"], { cwd: root, stdio: "inherit" });
+const emittedDirectory = await mkdtemp(path.join(tmpdir(), "sz-emitted-"));
+const emittedFile = path.join(emittedDirectory, "emitted.json");
+execFileSync(process.execPath, [viteCli, "build"], { cwd: root, stdio: "inherit", env: { ...process.env, SZ_VITE_EMITTED: emittedFile } });
+const viteEmitted = new Set(JSON.parse(await readFile(emittedFile, "utf8")));
+await rm(emittedDirectory, { recursive: true, force: true });
 await mkdir(dist, { recursive: true });
 
 async function outputFiles(directory, prefix = "") {
@@ -40,6 +45,8 @@ const deploymentControlFiles = new Set(["_headers", "_redirects"]);
 const shellFiles = initialFiles.filter((file) => file !== "sw.js" && !deploymentControlFiles.has(file) && !cardArtFiles.includes(file));
 const versionedUrl = (file) => `/${file}${/^assets\/(?:app-icon|site-icon|site-share)(?:-|\.)/.test(file) ? `?v=${buildRevision}` : ""}`;
 const shellUrls = ["/", "/pc/", "/mobile/", "/release-manifest.json", ...shellFiles.filter((file) => file !== "index.html").map(versionedUrl)];
+// The files that never change under their name: the ones Vite emitted with their content hash in the name (from its own bundle, not from how a name looks); the worker carries them over on an update.
+const immutableUrls = shellUrls.filter((url) => viteEmitted.has(url.slice(1)));
 const cardArtUrls = cardArtFiles.map((file) => `/${file}`);
 for (const file of ["index.html", "pc/index.html", "mobile/index.html", "manifest.webmanifest"]) {
   const target = path.join(dist, file);
@@ -49,7 +56,8 @@ const swPath = path.join(dist, "sw.js");
 const sw = (await readFile(swPath, "utf8"))
   .replace("__SZ_BUILD_REVISION__", buildRevision)
   .replace("__SZ_SHELL_URLS__", JSON.stringify(shellUrls))
-  .replace("__SZ_CARD_ART_URLS__", JSON.stringify(cardArtUrls));
+  .replace("__SZ_CARD_ART_URLS__", JSON.stringify(cardArtUrls))
+  .replace("__SZ_IMMUTABLE_URLS__", () => JSON.stringify(immutableUrls));
 if (/__SZ_[A-Z_]+__/.test(sw)) throw new Error("service worker build placeholders remain");
 await writeFile(swPath, sw, "utf8");
 await writeFile(path.join(dist, "release-manifest.json"), `${JSON.stringify({ schemaVersion: config.schemaVersion, release: { ...config.release, buildRevision }, publicCardPool: { poolId: config.publicCardPool.poolId, cardCount: ids.length, canonicalIds: ids }, pwa: { shellAssetCount: shellUrls.length, cardArtAssetCount: cardArtUrls.length } }, null, 2)}\n`, "utf8");
