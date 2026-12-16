@@ -3,7 +3,7 @@
 //   card art is cached only from the card-art allowlist; the shell loads offline; an old revision's caches are removed on update;
 //   a shell seed that fails leaves nothing behind (atomic).
 // The card whose art is cached is taken from the sandbox catalog on the page, not named here.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { openBrowser, until } from "../parts/browser.mjs";
 import { clickEntryControl } from "../parts/entry.mjs";
@@ -52,6 +52,10 @@ try {
   if (normalSnapshot[shellName]?.length !== shellCount) throw new Error(`ordinary tab: the shell is not complete: ${JSON.stringify(Object.keys(normalSnapshot))}`);
   // The worker reads ahead the pictures it lists as its own to read ahead (the small card art; a full picture is fetched when a detail shows it): that count comes from the build's worker, not from this script.
   const readAhead = (await messageWorker(normalPage, "GET_PWA_CACHE_STATUS")).artTotal;
+  // The count is also taken from the build itself (the small art files in dist/assets, the same shape the worker lists), so a worker that reads ahead too few fails here; run from the repository root, as the gate does.
+  const builtThumbs = readdirSync(path.resolve("dist", "assets")).filter((name) => /^(?:STD|SZTB)-\d{3}-thumb-[^/]+$/.test(name)).length;
+  if (builtThumbs < 1) throw new Error("the build has no small card art in dist/assets");
+  if (readAhead !== builtThumbs || (normalSnapshot[artName] ?? []).length !== builtThumbs) throw new Error(`card art read ahead: dist ${builtThumbs}, worker artTotal ${readAhead}, cache ${(normalSnapshot[artName] ?? []).length}`);
   if (!Number.isInteger(readAhead) || readAhead < 1 || readAhead > artCount) throw new Error(`the worker reports no valid read-ahead card art count: ${readAhead} of ${artCount} in the manifest`);
   if ((normalSnapshot[artName] ?? []).length !== readAhead) throw new Error(`ordinary tab: card art ${(normalSnapshot[artName] ?? []).length} of ${readAhead}`);
   report.normalBrowser = true;
