@@ -22,8 +22,9 @@ function renewArea(area, clock, rng) {
     density:random(.45,1,rng),size:random(6,12,rng),warp:random(.25,1,rng),phase:random(0,6.28,rng),
     profile:rng()<.35?1:0,seed:random(1,1000,rng) });
 }
-export function updateLogoAreas(areas, clock, profile = 'random', rng = Math.random) {
-  const state = new Float32Array(48), profiles = new Float32Array(48);
+// `out` (optional) takes the arrays to fill again, so a frame need not make new ones.
+export function updateLogoAreas(areas, clock, profile = 'random', rng = Math.random, out = { state:new Float32Array(48), profiles:new Float32Array(48) }) {
+  const { state, profiles } = out;
   areas.forEach((area,i) => {
     if(clock-area.start>=area.duration+area.quiet) renewArea(area,clock,rng);
     const progress=(clock-area.start)/area.duration;
@@ -31,10 +32,10 @@ export function updateLogoAreas(areas, clock, profile = 'random', rng = Math.ran
     const strength=area.strength*fade*fade*(3-2*fade);
     const density=area.density*(.7+.3*(.5+.5*Math.sin(clock*2.3+area.phase)));
     const warp=area.warp*(.4+.6*(.5+.5*Math.sin(clock*3.1+area.phase)));
-    state.set([strength,density,area.size,warp],i*4);
-    profiles.set([profile==='mosaic'?1:profile==='distress'?0:area.profile,area.seed,0,0],i*4);
+    state[i*4]=strength;state[i*4+1]=density;state[i*4+2]=area.size;state[i*4+3]=warp;
+    profiles[i*4]=profile==='mosaic'?1:profile==='distress'?0:area.profile;profiles[i*4+1]=area.seed;profiles[i*4+2]=0;profiles[i*4+3]=0;
   });
-  return { state, profiles };
+  return out;
 }
 export function createLogoBands(rng = Math.random) {
   const rand = (a,b) => random(a,b,rng);
@@ -50,17 +51,17 @@ export function createLogoBands(rng = Math.random) {
   }));
   return bands;
 }
-export function updateLogoBands(bands, clock, nextPattern, width, height) {
-  const positions=new Float32Array(92),styles=new Float32Array(92);
+export function updateLogoBands(bands, clock, nextPattern, width, height, out = { positions:new Float32Array(92), styles:new Float32Array(92) }) {
+  const { positions, styles } = out;
   const logoHeight=Math.max(1,Math.min(width*LOGO_FIT[0]/(495/285),height*LOGO_FIT[1]));
   const envelope=.78+.22*Math.sin(Math.PI*Math.max(0,Math.min(1,1-(nextPattern-clock))));
   bands.forEach((band,i)=>{
     const wave=Math.sin(clock*9+band.phase),vertical=Boolean(band.vertical);
     const thickness=vertical?band.height*(1+Math.sin(clock*12+band.phase)*.18)
       :(3+(band.maxHeightPx-3)*Math.pow(.5+.5*Math.sin(clock*5+band.phase),2))/logoHeight;
-    positions.set([band.x+wave*(vertical?.0008:.008),band.y+Math.sin(clock*4+band.phase)*.001,
-      band.width*(1+wave*(vertical?.07:.14)),thickness],i*4);
-    styles.set([band.mode,band.opacity*envelope,band.skew+wave*.04,band.offset+clock*.035],i*4);
+    positions[i*4]=band.x+wave*(vertical?.0008:.008);positions[i*4+1]=band.y+Math.sin(clock*4+band.phase)*.001;
+    positions[i*4+2]=band.width*(1+wave*(vertical?.07:.14));positions[i*4+3]=thickness;
+    styles[i*4]=band.mode;styles[i*4+1]=band.opacity*envelope;styles[i*4+2]=band.skew+wave*.04;styles[i*4+3]=band.offset+clock*.035;
   });
-  return { positions, styles };
+  return out;
 }

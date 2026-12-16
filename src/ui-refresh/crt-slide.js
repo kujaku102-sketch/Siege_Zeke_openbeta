@@ -32,8 +32,10 @@ export function takeCrtSlide(screen) {
   return { page: from.page, side: slideSide(from.screen, screen), at: performance.now() };
 }
 
-// Lays the slide over the page just drawn in `source` (device pixels). Returns false once the slide is over.
-export function composeCrtSlide(source, slide) {
+// Lays the slide over the page just drawn in `source` (device pixels). Returns false once the slide is over; until then
+// `slide.dx` is where the page is (device pixels from its place). `hole` (device pixels on the page) stays open as the
+// page slides: the title's logo noise shows there from the glass (entry-crt-viewport.js).
+export function composeCrtSlide(source, slide, hole = null) {
   const progress = Math.min(1, (performance.now() - slide.at) / fxMs(SCREEN_SLIDE_MS));
   if (progress >= 1) return false;
   const eased = progress < .5 ? 2 * progress * progress : 1 - (-2 * progress + 2) ** 2 / 2;
@@ -48,7 +50,9 @@ export function composeCrtSlide(source, slide) {
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, width, height);
   ctx.drawImage(slide.page, -slide.side * eased * width, 0, width, height);
-  ctx.drawImage(next, slide.side * (1 - eased) * width, 0);
+  slide.dx = slide.side * (1 - eased) * width;
+  ctx.drawImage(next, slide.dx, 0);
+  if (hole) ctx.clearRect(hole.x + slide.dx, hole.y, hole.width, hole.height);
   ctx.restore();
   return true;
 }
