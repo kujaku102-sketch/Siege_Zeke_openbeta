@@ -259,6 +259,7 @@ main { width: min(calc(var(--u) * 115), calc(100% - calc(var(--u) * 1.75))); mar
 .hand-card:first-child { margin-left: 0; }.hand-card:last-child { margin-right: 0; }
 .hand-card:hover,.hand-card:focus-within { z-index: 5; padding-top: 0; transform: translateY(calc(var(--u) * -.875)) rotateZ(0deg) rotateX(0deg) scale(1.04); filter: drop-shadow(0 14px 18px rgba(0,0,0,.5)); }
 .hand .card { --card-name-base: calc(var(--u) * 1.625); width: calc(var(--u) * 6.875); height: calc(var(--u) * 9.625); }.hand .card-name { font-size: max(.625rem, calc(var(--u) * .625)); }
+.detail-art-shade { display: contents; }
 .detail-art-image { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; object-fit: cover; object-position: var(--art-focus-x,50%) var(--art-focus-y,34%); transform: scale(var(--art-zoom,1)); }
 .detail-art.has-art::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg,rgba(9,9,11,.06),rgba(9,9,11,.18) 55%,rgba(9,9,11,.86)); pointer-events: none; }
 .detail-art.has-art > span,.detail-art.has-art > small { z-index: 2; color: #fafafa; text-shadow: 0 1px 3px #000; }

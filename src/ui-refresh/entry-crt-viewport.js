@@ -271,6 +271,12 @@ function mount(entry, initialOptions = {}) {
       picture.getContext("2d").putImageData(image, 0, 0);
     }
     ctx.save();
+    // The paper first, over whole device pixels: the hole's edge pixels were cleared only in part, and the picture
+    // covers them only in part.
+    const left = Math.floor(noiseBox.x * pageScale), top = Math.floor(noiseBox.y * pageScale);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(left, top, Math.ceil((noiseBox.x + noiseBox.width) * pageScale) - left, Math.ceil((noiseBox.y + noiseBox.height) * pageScale) - top);
     ctx.setTransform(pageScale, 0, 0, pageScale, 0, 0);
     if (picture) ctx.drawImage(picture, noiseBox.x, noiseBox.y, noiseBox.width, noiseBox.height);
     else if (logoBox) ctx.drawImage(logo, logoBox.x, logoBox.y, logoBox.width, logoBox.height);
