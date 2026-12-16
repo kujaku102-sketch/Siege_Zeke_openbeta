@@ -1,6 +1,6 @@
 import { CARD, project, rectangle, points, boardSlots, slotKey, cardSolid, pileHeight } from './geometry.js';
 import { resolveInteractionTarget } from '../../adapters/interaction-targets.js';
-import { CARD_ART } from '../../data/card-art.generated.js';
+import { CARD_ART_THUMB as CARD_ART } from '../../data/card-art-thumb.js';
 
 const esc = text => String(text ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
 const poly = (x,y,w,h,attrs='') => `<polygon points="${points(rectangle(x,y,w,h))}" ${attrs}/>`;

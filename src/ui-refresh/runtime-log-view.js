@@ -1,4 +1,4 @@
-import { CARD_ART } from '../data/card-art.generated.js';
+import { CARD_ART_THUMB as CARD_ART } from '../data/card-art-thumb.js';
 import { CARD_LIBRARY } from '../data/cards.js';
 import { abilityBadgeDefinition } from '../data/ability-badges.js';
 // The log's words live in a module with no imports, so a server can build the match log from them.
@@ -102,7 +102,7 @@ export function runtimeLogBodyHtml(events, viewerSeat, freshIds = new Set()) {
     const sameSource = child && (event.type === 'card_moved' || source?.cardRef && source.cardRef === head?.source?.cardRef);
     const name = source?.kind === 'card' && !sameSource ? `${child ? '' : ' · '}${source.faceDown ? '裏向きカード' : esc(source.name)}` : '';
     const who = child ? name : `${seatOf(event) === viewerSeat ? 'YOU' : 'OPP'}${name}`;
-    const icon = entry.system || child ? '' : art ? `<span class="r2-log-card-icon"><img src="${esc(art)}" alt=""></span>`
+    const icon = entry.system || child ? '' : art ? `<span class="r2-log-card-icon"><img src="${esc(art)}" alt="" loading="lazy" decoding="async"></span>`
       : `<span class="r2-log-card-icon is-blank" aria-hidden="true">${entry.tone === 'brk' ? '✕' : '//'}</span>`;
     const text = child && event.type === 'card_moved' ? `→${entry.text}` : entry.text;
     const nums = entry.nums?.length ? `<div class="r2-log-numbers">${entry.nums.map(badgeHtml).join('')}</div>` : '';
@@ -129,7 +129,7 @@ export function runtimeActivationHtml(event, viewerSeat) {
   const entry = logEntry(event, viewerSeat);
   const source = event.source;
   const art = source.faceDown ? null : CARD_ART[source.definitionId];
-  const icon = art ? `<span class="r2-log-card-icon"><img src="${esc(art)}" alt=""></span>`
+  const icon = art ? `<span class="r2-log-card-icon"><img src="${esc(art)}" alt="" loading="lazy" decoding="async"></span>`
     : '<span class="r2-log-card-icon is-blank" aria-hidden="true">//</span>';
   const name = source.faceDown ? '裏向きカード' : esc(source.name);
   return `<article class="r2-log-entry is-${side}" data-event-id="${esc(event.eventId)}">${icon}<div class="r2-log-body"><div class="r2-log-head"><span class="r2-log-tag">${entry.tag}</span><strong>${side === 'you' ? 'YOU' : 'OPP'} · ${name}</strong></div><p>${esc(entry.text)}</p></div></article>`;
@@ -140,7 +140,7 @@ export function runtimeActivationHtml(event, viewerSeat) {
 export function runtimeThreadItemHtml(item, number, viewerSeat) {
   const side = item?.controllerSeat === viewerSeat ? 'you' : 'opponent', card = item?.card;
   const art = card && !card.faceDown ? CARD_ART[card.definitionId] : null;
-  const icon = art ? `<span class="r2-log-card-icon"><img src="${esc(art)}" alt=""></span>`
+  const icon = art ? `<span class="r2-log-card-icon"><img src="${esc(art)}" alt="" loading="lazy" decoding="async"></span>`
     : '<span class="r2-log-card-icon is-blank" aria-hidden="true">//</span>';
   const name = !card ? '誘発' : card.faceDown ? '裏向きカード' : esc(card.name);
   return `<b class="r2-log-thread-no">Tr${number}</b><article class="r2-log-entry is-${side}" data-thread-item="${esc(item?.threadItemId ?? '')}">${icon}<div class="r2-log-body"><div class="r2-log-head"><span class="r2-log-tag">${esc(triggerKeywords[item?.timing] ?? '誘発')}</span><strong>${side === 'you' ? 'YOU' : 'OPP'} · ${name}</strong></div>${triggerEffectHtml(card, item?.timing, `is-${side}`)}</div></article>`;

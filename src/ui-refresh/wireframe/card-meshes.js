@@ -12,7 +12,7 @@ const COLORS = Object.freeze({ side:'#15232c', face:'#263c49', pile:'#151e25', t
 const Q = Math.SQRT1_2, FOCAL = 450 / Math.tan(BOARD_CAMERA.fov * Math.PI / 360);
 const VIEW_AXIS = new THREE.Vector3(0, 1, 1).normalize();
 
-// Card art ships as large PNGs; each is shrunk once per page and shared.
+// The small card art (card-art-thumb.js), drawn once per page to the slab's size and shared.
 const artCache = new Map();
 function artCanvas(url, wide, doc) {
   const key = `${wide ? 'wide' : 'tall'}:${url}`, size = wide ? WIDE_ART : ART_SIZE;

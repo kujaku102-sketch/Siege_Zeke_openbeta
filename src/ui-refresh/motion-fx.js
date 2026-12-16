@@ -1,4 +1,4 @@
-import { CARD_ART } from '../data/card-art.generated.js';
+import { CARD_ART_THUMB as CARD_ART } from '../data/card-art-thumb.js';
 import { fxMs } from './fx-speed.js';
 
 // Presentation only: one move's public events played as beats (impact, turn

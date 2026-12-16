@@ -1,4 +1,5 @@
 import { CARD_ART } from '../data/card-art.generated.js';
+import { CARD_ART_THUMB } from '../data/card-art-thumb.js';
 import { wireframeBoardHtml, wireframeStatusHtml } from './wireframe/board-view.js';
 import { wireframeControlsHtml } from './wireframe/controls-view.js';
 import { abilityBadgeDefinition } from '../data/ability-badges.js';
@@ -21,8 +22,9 @@ const esc = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<'
   .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 const colorClass = color => ({ 赤: 'red', 黄: 'yellow', 紫: 'purple', 青: 'blue', 橙: 'orange', 黒: 'black', 緑: 'green' })[color] ?? 'neutral';
 
-function cardArt(card, className = 'card-art-image', full = false) {
-  const source = CARD_ART[card.definition.id];
+// The small picture everywhere but the card detail and its enlarged picture (original), which take the full one.
+function cardArt(card, className = 'card-art-image', full = false, original = full) {
+  const source = (original ? CARD_ART : CARD_ART_THUMB)[card.definition.id] ?? CARD_ART[card.definition.id];
   const profile = cardArtProfile(card.definition);
   return source ? `<img class="${className}" src="${esc(source)}" alt="" loading="lazy" decoding="async"${full ? '' : ` style="--art-focus-x:${profile.focusX}%;--art-focus-y:${profile.focusY}%;--art-zoom:${profile.zoom}"`}>`
     : `<span class="card-art-placeholder">${esc(card.definition.name.slice(0, 1))}</span>`;
@@ -140,7 +142,7 @@ function detailHtml(model,presentation) {
     ? {...inspection,mounted:[]} : null;
   if (!card) return '';
   const profile = cardArtProfile(card.definition);
-  const art = `<${CARD_ART[card.definition.id] ? 'button data-runtime-art="'+esc(card.cardRef)+'"' : 'div'} class="detail-art color-${colorClass(card.definition.color)} art-${profile.orientation} ${CARD_ART[card.definition.id] ? 'has-art' : ''}">${cardArt(card,'detail-art-image')}<span>ARTWORK / EXPAND</span><small>${esc(card.definition.id)}</small></${CARD_ART[card.definition.id] ? 'button' : 'div'}>`;
+  const art = `<${CARD_ART[card.definition.id] ? 'button data-runtime-art="'+esc(card.cardRef)+'"' : 'div'} class="detail-art color-${colorClass(card.definition.color)} art-${profile.orientation} ${CARD_ART[card.definition.id] ? 'has-art' : ''}">${cardArt(card,'detail-art-image',false,true)}<span>ARTWORK / EXPAND</span><small>${esc(card.definition.id)}</small></${CARD_ART[card.definition.id] ? 'button' : 'div'}>`;
   // The frame takes the card's color; everything else wears the shared panel look. The head and the card's name
   // stay put at the top; the art and the text below them scroll (.detail-body; 文豪, 2026-11-07: 「固定に変えていく」).
   return `<aside class="r2-detail cp-panel cp-card" data-card-color="${colorClass(card.definition.color)}" data-card-id="${esc(card.definition.id)}" aria-label="カード詳細">${panelHeadHtml({ eyebrow: 'CARD INSPECTOR', sub: esc(card.definition.id), title: 'カード詳細', close: 'data-close-detail', closeLabel: 'カード詳細を閉じる' })}<div class="detail-heading"><span>${esc(card.definition.category)} / COST ${card.computed.currentCost}</span><h2>${esc(card.definition.name)}</h2></div><div class="detail-body" data-patch-keep="style">${art}<section class="card-inspector"><dl class="detail-grid"><div class="detail-location"><dt>場所</dt><dd>${esc(card.location?.zone ?? '一時確認')}</dd></div><div class="detail-state"><dt>状態</dt><dd>${card.status.sleep ? 'スリープ' : 'スタンバイ'}${card.status.residentActive ? ' / レジデント' : ''}</dd></div><div class="detail-atk"><dt>ATK</dt><dd>${card.computed.currentAtk}</dd></div><div class="detail-str"><dt>STR</dt><dd>${card.computed.currentStr} / ${card.computed.maxStr}${card.status.damage ? ` / ダメージ${card.status.damage}` : ''}</dd></div><div class="detail-class"><dt>クラス</dt><dd>${(card.definition.classes ?? []).map(name => `<span class="detail-class-tag">${esc(name)}</span>`).join('')}</dd></div></dl><section class="detail-section effect-text-section"><h3>効果テキスト</h3><p class="card-effect-copy">${cardEffectHtml(card.definition.text || '効果なし')}</p></section><section class="detail-section runtime-detail-section"><h3>付与・残数</h3>${runtimeComponentRowsHtml(card.computed.components,esc)}</section><section class="detail-section layer-detail-section"><h3>レイヤー ${card.mounted.length+1}</h3><ol>${[card,...card.mounted].map((layer,index) => `<li class="layer-${index === 0 ? 'top' : layer.location?.role ?? 'layered'}"><b>L${index+1}</b><span>${esc(layer.definition.name)}</span><small>${esc(layer.definition.category)}</small></li>`).join('')}</ol></section></section></div></aside>`;

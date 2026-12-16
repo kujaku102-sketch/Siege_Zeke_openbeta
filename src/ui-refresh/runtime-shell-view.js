@@ -10,7 +10,8 @@ import { onlineEntryHtml, onlineHudHtml, onlineJoinHtml, onlineNameHtml, onlineR
 import { TUTORIAL_ITEMS } from './tutorial-items.js';
 import { debugEntryHtml, pagedOptionsHtml } from './debug-view.js';
 const entryLogo = new URL("../assets/siege-zeke-logo-layers.svg", import.meta.url).href;
-const entryStaticLogo = new URL("../assets/siege-zeke-logo-static.png", import.meta.url).href;
+// The static logo (effects off) at about twice the widest it is shown (1359 CSS px at 1920x1080); the PNG stays as the brand source.
+const entryStaticLogo = new URL("../assets/siege-zeke-logo-static.webp", import.meta.url).href;
 
 const esc = value => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 const entryIcon = (kind) => {
