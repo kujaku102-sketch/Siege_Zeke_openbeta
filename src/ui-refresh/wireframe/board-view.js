@@ -1,19 +1,41 @@
-import { CARD, project, rectangle, points, boardSlots, slotKey, cardSolid, pileHeight } from './geometry.js';
+import { CARD, LYING, project, rectangle, points, boardSlots, slotKey, cardSolid, pileHeight } from './geometry.js';
 import { resolveInteractionTarget } from '../../adapters/interaction-targets.js';
 import { CARD_ART_THUMB as CARD_ART } from '../../data/card-art-thumb.js';
 
 const esc = text => String(text ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
 const poly = (x,y,w,h,attrs='') => `<polygon points="${points(rectangle(x,y,w,h))}" ${attrs}/>`;
-const label = (x,y,text,css='board-label',z=0) => {const p=project(x,y,z);return `<text x="${p.x}" y="${p.y}" class="${css}" text-anchor="middle">${esc(text)}</text>`;};
+// dy moves a line by its own font's height (a caption's upper line), so the lines keep apart at any depth.
+const label = (x,y,text,css='board-label',z=0,dy=0) => {const p=project(x,y,z);return `<text x="${p.x}" y="${p.y}"${dy?` dy="${dy}em"`:''} class="${css}" text-anchor="middle">${esc(text)}</text>`;};
 const name = card => card.faceDown ? '裏向きカード' : card.definition.name;
 const horizontal = card => !card.faceDown && (card.status.sleep || ['Code','Plugin'].includes(card.definition.category));
+// A card's size in its slot: a lying one is drawn smaller (geometry.js, LYING).
+// The characters a caption line holds on a face this wide at this depth: 6.3 on a standing card of the opponent's front
+// row (about 110px wide at 1920x1080 against about 17.5px characters), more as the face comes nearer or lies wide.
+const span = (y, width) => project(525 + width / 2, y).x - project(525 - width / 2, y).x;
+const captionBudget = (y, width) => 6.3 * span(y, width) / span(320, CARD.width);
+const slotScale = card => horizontal(card) ? LYING : 1;
+// A card's name on the board in at most two lines that fit its face (V10: one line of ten characters ran into the
+// neighbour's). budget: how many full-width characters a line holds (half-width count .55); a break falls at a space
+// where one is near, and what does not fit ends in …
+export function captionLines(text, budget = 6.5) {
+  const width = ch => /[\x20-\x7e\uff61-\uff9f]/.test(ch) ? .55 : 1;
+  // How many of chars fit in one line.
+  const fit = chars => { let used = 0, n = 0; while (n < chars.length && used + width(chars[n]) <= budget) used += width(chars[n++]); return n; };
+  const chars = [...String(text ?? '')];
+  let end = fit(chars);
+  if (end >= chars.length) return [chars.join('')];
+  const space = chars.slice(0, end + 1).findLastIndex(ch => ch === ' ' || ch === '\u3000');
+  if (space >= 2) end = space;
+  const rest = [...chars.slice(end).join('').trim()], more = fit(rest);
+  return [chars.slice(0, end).join('').trim(), more >= rest.length ? rest.join('') : `${rest.slice(0, Math.max(1, more - 1)).join('')}…`];
+}
 // SVG has no perspective transform, so the art is laid in thin strips, each an
 // affine map of its own slice of the projected top face.
 const ART_STRIPS = 8;
-function cardArtFace(card, cx, cy, horizontalCard, css) {
+function cardArtFace(card, cx, cy, horizontalCard, css, scale = 1) {
   const source = !card.faceDown && CARD_ART[card.definition.id];
   if (!source) return '';
-  const w = horizontalCard ? CARD.height : CARD.width, h = horizontalCard ? CARD.width : CARD.height;
+  const w = (horizontalCard ? CARD.height : CARD.width) * scale, h = (horizontalCard ? CARD.width : CARD.height) * scale;
   const z = pileHeight(1), left = cx - w / 2, top = cy - h / 2, step = h / ART_STRIPS;
   // A sleeping unit lies on its side; Code and Plugin art is already landscape.
   const turned = horizontalCard && !['Code','Plugin'].includes(card.definition.category);
@@ -26,7 +48,7 @@ function cardArtFace(card, cx, cy, horizontalCard, css) {
     const a = (p1.x - p0.x) / w, b = (p1.y - p0.y) / w, c = (p2.x - p0.x) / step, d = (p2.y - p0.y) / step;
     return `<g transform="matrix(${a} ${b} ${c} ${d} ${p0.x - c * y0} ${p0.y - d * y0})"><svg x="0" y="${y0}" width="${w}" height="${step + overlap}" viewBox="0 ${y0} ${w} ${step + overlap}" overflow="hidden">${image}</svg></g>`;
   }).join('');
-  return `<g class="card-art-face" pointer-events="none">${strips}</g><polygon class="${css} art-frame" points="${points(rectangle(cx, cy, CARD.width, CARD.height, horizontalCard, z))}"/>`;
+  return `<g class="card-art-face" pointer-events="none">${strips}</g><polygon class="${css} art-frame" points="${points(rectangle(cx, cy, CARD.width * scale, CARD.height * scale, horizontalCard, z))}"/>`;
 }
 // Security hologram: a shield floating upright above a front Security Ob,
 // faint on standby and a solid metal plate while asleep (the forced target).
@@ -97,7 +119,7 @@ export function boardPieces(model) {
     if (!card) continue;
     const lying = horizontal(card);
     pieces.push({ key:`card:${card.cardRef}`, kind:'card', x:slot.x, y:slot.y, count:1, faceDown:card.faceDown,
-      art:card.faceDown ? null : CARD_ART[card.definition.id] ?? null, horizontal:lying,
+      art:card.faceDown ? null : CARD_ART[card.definition.id] ?? null, horizontal:lying, scale:lying ? LYING : 1,
       // A sleeping unit lies on its side; Code and Plugin art is already landscape.
       turned:lying && !['Code','Plugin'].includes(card.definition.category),
       node:`.board-slot[data-card-ref=${ref(card.cardRef)}]` });
@@ -163,12 +185,15 @@ export function wireframeBoardHtml(model, uniqueButton = '') {
     ${slots.map(slot=>{
       const card=cards.get(slotKey(slot));
       const css=card?`card-line${card.faceDown?' face-down':''}${card.interaction.attackReady?' attack-ready':''}`:'';
-      const face=card?cardArtFace(card,slot.x,slot.y,horizontal(card),css):'';
-      // With art, captions move to the bottom edge so the picture stays visible.
-      const captionY=face?(horizontal(card)?CARD.width:CARD.height)/2-42:-12;
-      const art=card?cardSolid(slot.x,slot.y,css,horizontal(card))+face
-        +label(slot.x,slot.y+captionY,name(card).slice(0,10),`card-caption${face?' on-art':''}`)
-        +(!card.faceDown?label(slot.x,slot.y+(face?captionY+24:12),card.definition.atk===null?card.definition.category:`${card.computed.currentAtk} / ${card.computed.currentStr}`,`card-caption${face?' on-art':''}`):''):'';
+      const scale=card?slotScale(card):1;
+      const face=card?cardArtFace(card,slot.x,slot.y,horizontal(card),css,scale):'';
+      // With art, captions move to the bottom edge so the picture stays visible. The name's last line stands here, its
+      // first line and the ATK/STR line a line (of their own font) above and below, so they keep apart at any depth.
+      const captionY=face?(horizontal(card)?CARD.width:CARD.height)*scale/2-42:-6;
+      const lines=card?captionLines(name(card),captionBudget(slot.y,(horizontal(card)?CARD.height:CARD.width)*scale)):[];
+      const art=card?cardSolid(slot.x,slot.y,css,horizontal(card),1,scale)+face
+        +lines.map((line,index)=>label(slot.x,slot.y+captionY,line,`card-caption${face?' on-art':''}`,0,-(lines.length-1-index)*1.15)).join('')
+        +(!card.faceDown?label(slot.x,slot.y+captionY,card.definition.atk===null?card.definition.category:`${card.computed.currentAtk} / ${card.computed.currentStr}`,`card-caption${face?' on-art':''}`,0,1.15):''):'';
       const shield=card&&!card.faceDown?securityShield(card,slot.x,slot.y):'';
       return `<g class="board-slot wf-slot" data-wire-hit data-seat="${esc(slot.seatId)}" data-zone="${slot.zone}" data-slot="${slot.slot}" role="button" tabindex="0" aria-label="${slot.seatId===self.seatId?'自分':'相手'} ${slot.zone} ${slot.slot} ${card?esc(name(card)):'空き枠'}"${card?` data-card-ref="${esc(card.cardRef)}"${card.faceDown?'':` data-card-id="${esc(card.definition.id)}"`}`:''}>${poly(slot.x,slot.y,CARD.width,CARD.height,'class="slot"')}${art}${shield}</g>`;
     }).join('')}<g class="wf-pick-badges" pointer-events="none"></g>
@@ -204,5 +229,5 @@ export function wireframePreviewHtml(value, hover = null) {
   const sourceSlot=slotForRef(source.cardRef),from=sourceSlot?project(sourceSlot.x,sourceSlot.y):project(525,900);
   const action=model.legalActions.find(a=>a.actionId===preview.actionId);
   const placing=!sourceSlot||action?.actionType==='redeploy';
-  return `<path class="arrow" marker-end="url(#wf-arrow-tip)" d="M${from.x} ${from.y}Q${from.x-60} ${(from.y+destination.y)/2} ${destination.x} ${destination.y}"/>${placing&&targetSlot?`<g class="solid-ghost">${cardSolid(targetSlot.x,targetSlot.y,'ghost',horizontal(source))}</g>`:''}`;
+  return `<path class="arrow" marker-end="url(#wf-arrow-tip)" d="M${from.x} ${from.y}Q${from.x-60} ${(from.y+destination.y)/2} ${destination.x} ${destination.y}"/>${placing&&targetSlot?`<g class="solid-ghost">${cardSolid(targetSlot.x,targetSlot.y,'ghost',horizontal(source),1,slotScale(source))}</g>`:''}`;
 }

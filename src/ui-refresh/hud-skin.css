@@ -92,6 +92,9 @@ body[data-view] .r2-content .r2-detail.cp-card .detail-body > .detail-art { posi
 body[data-view] .r2-content .r2-detail.cp-card .detail-body > .detail-art .detail-art-shade { display:block; position:absolute; top:0; left:0; width:100%; }
 body[data-view] .r2-content .r2-detail.cp-card .detail-body > .detail-art .detail-art-shade::after { content:""; position:absolute; inset:0; background:#000; opacity:calc(.72 * var(--detail-dim)); }
 body[data-view] .r2-content .r2-detail.cp-card .detail-body > .detail-art img { position:static; display:block; width:100%; height:auto; }
+/* The small picture holds the frame (and its height) until the full one, laid over it, has come (V11). */
+.r2-content .r2-detail .detail-art .has-thumb > img.detail-art-full,
+body[data-view] .r2-content .r2-detail.cp-card .detail-body > .detail-art .detail-art-shade.has-thumb > img.detail-art-full { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
 body[data-view] .r2-content .r2-detail.cp-card .detail-body > .detail-art::before { display:block; inset:0 0 auto; aspect-ratio:5/8; z-index:1;
   /* The box is 1.6 widths tall: the text begins at --detail-clear / 1.6 of it. */
   background:linear-gradient(to bottom,transparent calc(var(--detail-clear) / 1.6 * 100% - 10%),#08111aaa calc(var(--detail-clear) / 1.6 * 100%),var(--detail-base) calc(var(--detail-clear) / 1.6 * 100% + 10%)); opacity:calc(1 - var(--detail-dim)); }

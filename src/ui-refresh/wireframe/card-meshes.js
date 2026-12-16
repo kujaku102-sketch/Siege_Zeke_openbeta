@@ -98,7 +98,9 @@ export function createCardMeshes(scene, doc) {
   const build = piece => {
     // Code and Plugin art is landscape; a sleeping unit is a portrait card turned on its side.
     const wide = piece.horizontal && !piece.turned;
-    const w = (wide ? CARD.height : CARD.width) / 100, d = (wide ? CARD.width : CARD.height) / 100;
+    // A card lying in a board slot comes a little smaller (piece.scale, geometry.js LYING), as the SVG draws it.
+    const scale = piece.scale ?? 1;
+    const w = (wide ? CARD.height : CARD.width) * scale / 100, d = (wide ? CARD.width : CARD.height) * scale / 100;
     const t = pileHeight(piece.count) / 100;
     const face = faceOf(piece), bottom = ['card','registry'].includes(piece.kind) && !piece.faceDown ? backFace : face;
     const box = new THREE.Mesh(new THREE.BoxGeometry(w, t, d), [side, side, face, bottom, side, side]);
@@ -108,7 +110,7 @@ export function createCardMeshes(scene, doc) {
     pivot.userData = { signature: signature(piece), box };
     return pivot;
   };
-  const signature = piece => [piece.kind, piece.count, piece.faceDown, piece.art, piece.horizontal, piece.turned].join('|');
+  const signature = piece => [piece.kind, piece.count, piece.faceDown, piece.art, piece.horizontal, piece.turned, piece.scale ?? 1].join('|');
   const place = (pivot, piece) => {
     const at = boardToWorld(piece.x, piece.y);
     pivot.userData.piece = piece; pivot.userData.state = null;

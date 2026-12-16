@@ -275,6 +275,8 @@ body[data-view] .r2-content .r2-wireframe-view .wf-unique .unique-effect-name { 
 .r2-wireframe-view .wf-drawer .admin-card-list>.card { flex:none; width:clamp(4.5rem,12cqh,7rem); height:auto; aspect-ratio:5/8; }
 .r2-wireframe-view .wf-drawer [aria-pressed=true] { background:#3b565c !important; border-color:#a2e3df !important; }
 
+/* The card detail's width (see below), set on the view so that a choice window can stand clear of an open detail. */
+body[data-view] .r2-content .r2-wireframe-view { --detail-width:max(min(21.08cqw,37.49cqh),9rem,33cqh); }
 /* Content scrolls, while exit/confirmation controls stay available. */
 body[data-view] .r2-content .r2-wireframe-view .r2-detail {
   /* PC: the card detail's width (this rule sets it; the phone's is in live.css), a ratio of the stage: 1.15 times the
@@ -282,7 +284,7 @@ body[data-view] .r2-content .r2-wireframe-view .r2-detail {
      18px text there, never below its floor. While it is open it covers the user's display under it whole, never
      half (文豪, 2026-11-07, 案2): never narrower than that display (.wf-status, max(9rem,33cqh)), and as tall as
      the stage allows, so its foot meets the display's at --wf-bottom whatever the text. */
-  --detail-width:max(min(21.08cqw,37.49cqh),9rem,33cqh); --detail-text:clamp(.875rem,1.667cqh,1.5rem);
+  --detail-text:clamp(.875rem,1.667cqh,1.5rem);
   height:calc(100% - var(--wf-top) - var(--wf-bottom));
   --detail-info-font:var(--detail-text); --detail-body-font:var(--detail-text); --detail-title-font:calc(var(--detail-text) * 1.15);
   --component-name-font:var(--detail-text); --component-note-font:var(--detail-text); z-index:26;
@@ -296,6 +298,12 @@ body[data-view] .r2-content .r2-wireframe-view .r2-detail {
 body[data-view] .r2-content .r2-wireframe-view .effect-modal {
   position:absolute; inset:var(--wf-top) auto var(--wf-bottom) var(--wf-left); width:min(32rem,60cqw); height:auto; max-height:none;
   display:flex; flex-direction:column; justify-content:flex-start; gap:0; overflow:hidden;
+}
+/* With a card detail open (PC), a choice window and its effect band stand to the detail's right, not over its head and
+   close button (V9). */
+body[data-view]:not([data-view="mobile"]) .r2-content .r2-wireframe-view:has(.r2-detail) .effect-modal {
+  left:calc(var(--wf-left) + var(--detail-width) + var(--wf-space));
+  max-width:calc(100% - var(--wf-left) - var(--detail-width) - var(--wf-space) - var(--wf-right));
 }
 body[data-view] .r2-content .r2-wireframe-view .effect-dialog { width:100%; max-width:none; max-height:none; min-height:0; flex:0 1 auto; display:grid; grid-template-rows:auto minmax(0,1fr) auto; overflow:hidden; box-sizing:border-box; padding:var(--wf-space); }
 .r2-content .r2-wireframe-view .effect-dialog>header { display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
