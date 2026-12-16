@@ -3,6 +3,7 @@ import { settleStd048MandatoryPlacement } from "../../../cards/std/std_048_effec
 import { runEffectEntry } from "../../core/effects.js";
 import { vacantBoardSlots } from "../../board-slots.js";
 import { forbidsMountOnSource } from "../../continuous-effect-specs.js";
+import { hasNormalMountCode } from "../../layer-state.js";
 import { addLog, findCard } from "../../core/shared.js";
 import { resumeDeferredAttack } from "../../core/battle.js";
 import { resumeTriggerThreadAfterSelection } from "../../core/triggers.js";
@@ -10,7 +11,7 @@ import { emitEffectPlacement, placeByMode, placeCardByEffect, setCardSleeping } 
 
 export const PLACEMENT_CHOICE_TYPES = ["access-drag-place", "decode-place", "std048-draw-place"];
 
-// What a placement choice offers: one option per empty slot of either area, and (for a Code only, rulebook 3.4) each face-up Ob on the board to go under.
+// What a placement choice offers: one option per empty slot of either area, and (for a Code only, rulebook 3.4) each face-up Ob on the board to go under that has no Code mounted yet (one Code per Ob).
 export function placementChoices(state, pending) {
   const player = state.players[pending.playerId];
   const uid = pending.queue[0];
@@ -18,7 +19,7 @@ export function placementChoices(state, pending) {
   const slots = ["front", "back"].flatMap((zone) => vacantBoardSlots(player[zone], { controllerId: pending.playerId, zoneName: zone, limit: player.user?.[`${zone}Limit`] })
     .map((slot) => ({ zone, slot })));
   const hosts = placing?.category !== "Code" || forbidsMountOnSource(placing) ? [] : ["front", "back"].flatMap((zone) => player[zone]
-    .filter((card) => !card.faceDown && isObCard(card)).map((card) => ({ zone, underUid: card.uid })));
+    .filter((card) => !card.faceDown && isObCard(card) && !hasNormalMountCode(card)).map((card) => ({ zone, underUid: card.uid })));
   return { placing, slots, hosts };
 }
 
@@ -57,7 +58,7 @@ export function resolveAccessDragPlacementCore(state, playerId, zone, underUid =
   if (pending.type === "decode-place") {
     const target = state.players[playerId][zone];
     const host = underUid ? target?.find((item) => item.uid === underUid && isObCard(item)) : null;
-    if (!target || !(isObCard(card) || card.category === "Code") || (underUid && (!host || card.category !== "Code" || forbidsMountOnSource(card) || forbidsMountOnSource(host)))) { state.pending = pending; return false; }
+    if (!target || !(isObCard(card) || card.category === "Code") || (underUid && (!host || card.category !== "Code" || forbidsMountOnSource(card) || forbidsMountOnSource(host) || hasNormalMountCode(host)))) { state.pending = pending; return false; }
     card.sleep = false;
     card.damage = 0;
     if (host) {

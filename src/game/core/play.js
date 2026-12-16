@@ -4,6 +4,7 @@ import { cardPlacementCostSpec } from "../card-runtime-specs.js";
 import { isObCard, isObCategory } from "../card-types.js";
 import { forbidsMountOnSource, placementPermissionSpecsFor } from "../continuous-effect-specs.js";
 import { layeredMaterialsPreparable, layeredSpecFor } from "../layered-specs.js";
+import { hasNormalMountCode } from "../layer-state.js";
 import { createSelectionRequest } from "../selection-model.js";
 import { hasOptionalActivationSpec } from "../trigger-specs.js";
 import { dealFortressDamage } from "./deal-damage.js";
@@ -83,6 +84,8 @@ export function canPlayCard(state, playerId, card, { ignoreColor = false, free =
   if (baseUid || underUid) {
     const host = player[zone]?.find(item => item.uid === (baseUid ?? underUid));
     if (!host || baseUid && underUid || baseUid && (host.category !== "Code" || !isObCard(card)) || underUid && (!isObCard(host) || card.category !== "Code") || host.faceDown || forbidsMountOnSource(host) || underUid && forbidsMountOnSource(card)) return { ok: false, reason: "このカードにはマウントできません。" };
+    // 3.4: one Code per Ob by ordinary mounting
+    if (underUid && hasNormalMountCode(host)) return { ok: false, reason: "このObにはすでにCodeがマウントされている。" };
   }
   const placementCostSpec = cardPlacementCostSpec(card.id);
   if (placementPermissionSpecsFor(card.id).some((spec) => spec.type === "forbid_execution")) return { ok: false, code: "EXECUTION_FORBIDDEN", reason: "このカードは実行できない。" };

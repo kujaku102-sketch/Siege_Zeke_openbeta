@@ -8,3 +8,9 @@ export function normalizeLayerState(card) {
   }
   return card;
 }
+
+// Rulebook 3.4: a Code put under an Ob by ordinary execution or placement (layerRole "mount" / "code") is one per Ob. A Code that came in as a layered
+// material (layerRole "layered") is not counted: the layered execution takes the whole stack of its materials as it is (6.3).
+export function hasNormalMountCode(host) {
+  return (host?.mounted ?? []).some((layer) => layer?.category === "Code" && layer.layerRole !== "layered");
+}

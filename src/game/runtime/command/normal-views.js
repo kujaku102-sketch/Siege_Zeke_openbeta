@@ -17,7 +17,9 @@ export function normalPlanningView(engineState) {
       const result = {};
       for (const key of ['uid','id','name','owner','category','printedCategory','text','color','cost','setupCost','activationCost',
         'faceDown','sleep','residentActive','summoningSick','dragFree','boardSlot','boardSlotController','boardSlotZone',
-        'atk','str','damage','tempAtk','tempStr','permanentAtk','permanentStr','load','turnCostModifier','costReductionThisTurn','revealedExecutionCost']) {
+        'atk','str','damage','tempAtk','tempStr','permanentAtk','permanentStr','load','turnCostModifier','costReductionThisTurn','revealedExecutionCost',
+        // 3.4: the one-Code-per-Ob check tells an ordinary mount from a layered material by this
+        'layerRole']) {
         const value = scalar(card, key); if (value !== null) result[key] = value;
       }
       for (const key of ['classes','grantedKeywords']) result[key] = selectedArray(selectedField(card,key,code,[]),code,ancestors,item => {
