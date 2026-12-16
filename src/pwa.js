@@ -54,7 +54,7 @@ export async function registerPwa() {
     document.documentElement.dataset.pwaCache = enabled.ok ? "ready" : "failed";
     if (!enabled.ok) return;
     document.documentElement.dataset.pwaPersist = await askPersist();
-    // Every card's art, once: the worker skips what it already holds.
+    // Every card's small art, once: the worker skips what it already holds (a full picture is fetched when a detail shows it).
     document.documentElement.dataset.pwaArt = "loading";
     const art = await post(registration, "CACHE_ALL_CARD_ART", [], 600000);
     document.documentElement.dataset.pwaArt = art.ok && !art.failed ? "ready" : "partial";

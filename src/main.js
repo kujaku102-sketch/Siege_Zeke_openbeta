@@ -6,6 +6,7 @@ import './ui-refresh/hud-sprites.css';
 import { createMatchLifecycleController } from './adapters/match-lifecycle-controller.js';
 import { CARD_VERSION, RULE_VERSION } from './game/runtime/versions.js';
 import { mountRuntimeMatch } from './ui-refresh/runtime-match-surface.js';
+import { loadWebglScenes } from './ui-refresh/surface-scenes.js';
 import { runtimeShellHtml } from './ui-refresh/runtime-shell-view.js';
 import { patchHtml } from './ui-refresh/dom-patch.js';
 import { isIosWebKit, readSavedView, resolveView, saveView } from './ui-refresh/model.js';
@@ -137,6 +138,8 @@ const entryEffects = () => host.screen === 'entry' && host.effectsEnabled && !lo
 const flowEffects = () => isFlowScreen(host.screen) && host.effectsEnabled && !lowGpu() && !host.deckBuilder.open && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 function renderShell(replace = false) {
   host.render = renderMode();host.renderUrl = urlRenderPreference(location.search);host.renderScaleUrl = urlRenderScale(location.search);
+  // full: the WebGL board and HUD (three.js) are fetched now, so a match does not wait for them; compat never fetches them
+  if (host.render.mode !== 'compat') loadWebglScenes().catch(() => {});
   document.body.dataset.view = host.view;
   const viewport = captureDeckViewport(root);
   host.fullscreen = isFullscreen(document);

@@ -9,6 +9,8 @@ const SHELL_URLS = __SZ_SHELL_URLS__;
 const CARD_ART_URLS = __SZ_CARD_ART_URLS__;
 const SHELL_HREFS = new Set(SHELL_URLS.map((url) => new URL(url, self.registration.scope).href));
 const CARD_ART_HREFS = new Set(CARD_ART_URLS.map((url) => new URL(url, self.registration.scope).href));
+// The small art (<id>-thumb-<hash>) is read ahead; a full picture is fetched, and kept, when a card's detail shows it.
+const CARD_THUMB_HREFS = new Set([...CARD_ART_HREFS].filter((href) => /\/assets\/(?:STD|SZTB)-\d{3}-thumb-[^/]+$/.test(href)));
 
 async function enabled() {
   return Boolean(await caches.match(ENABLED_REQUEST, { cacheName: META_CACHE }));
@@ -25,11 +27,34 @@ async function shellReady() {
   return [...SHELL_HREFS].every((href) => cached.has(href));
 }
 
+// A file under /assets/ is named by its content's hash: one a shell already holds under the same address (an earlier
+// build's, or this build's own from the install, before the page turns the cache on) is copied from there, and only
+// the rest is fetched. The pages and other unhashed files are always fetched. Anything failing leaves no shell, as before.
+// Hashed is the bundler's name (<name>-<8 characters>.<ext>) with no query: public/assets keeps its own names, which may
+// hold new content under an old name (the icons with ?v= are fetched for the query; the others fail the pattern).
+const hashedAsset = (href) => { const url = new URL(href); return url.pathname.startsWith("/assets/") && !url.search && /-[A-Za-z0-9_-]{8}\.[A-Za-z0-9]+$/.test(url.pathname); };
+async function heldShellFiles() {
+  const found = new Map();
+  for (const name of await caches.keys()) {
+    if (!name.startsWith("sz-pwa-shell-")) continue;
+    const cache = await caches.open(name);
+    for (const href of SHELL_HREFS) {
+      if (found.has(href) || !hashedAsset(href)) continue;
+      const response = await cache.match(href, { ignoreVary: true });
+      // read now: this build's own shell is deleted before it is filled again
+      if (response?.ok) found.set(href, { body: await response.arrayBuffer(), init: { status: response.status, statusText: response.statusText, headers: response.headers } });
+    }
+  }
+  return found;
+}
+
 async function seedShell() {
+  const earlier = await heldShellFiles().catch(() => new Map());
   await caches.delete(SHELL_CACHE);
   const cache = await caches.open(SHELL_CACHE);
   try {
-    await cache.addAll([...SHELL_HREFS].map((href) => new Request(href, { cache: "reload" })));
+    for (const [href, { body, init }] of earlier) await cache.put(href, new Response(body, init));
+    await cache.addAll([...SHELL_HREFS].filter((href) => !earlier.has(href)).map((href) => new Request(href, { cache: "reload" })));
   } catch (error) {
     await caches.delete(SHELL_CACHE);
     throw error;
@@ -89,18 +114,22 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("message", (event) => {
   const data = event.data ?? {};
   if (data.type === "ENABLE_PWA_CACHE") event.waitUntil((async () => {
+    // A page the old worker still served while this one took over may have put an old build's shell back.
+    const dropEarlierShells = async () => { for (const name of await caches.keys()) if (name.startsWith("sz-pwa-shell-") && name !== SHELL_CACHE) await caches.delete(name); };
     try {
-      // A page the old worker still served while this one took over may have put an old build's shell back.
-      for (const name of await caches.keys()) if (name.startsWith("sz-pwa-shell-") && name !== SHELL_CACHE) await caches.delete(name);
       if (await enabledRevision() === VERSION && await shellReady()) {
+        await dropEarlierShells();
         reply(event, { ok: true, type: data.type, reused: true });
         return;
       }
+      // the earlier shells are dropped once this one is in (seedShell copies what they share with it)
       await seedShell();
+      await dropEarlierShells();
       const meta = await caches.open(META_CACHE);
       await meta.put(ENABLED_REQUEST, new Response(VERSION));
       reply(event, { ok: true, type: data.type });
     } catch (error) {
+      await dropEarlierShells().catch(() => {});
       reply(event, { ok: false, type: data.type, error: String(error?.message ?? error) });
     }
   })());
@@ -108,15 +137,15 @@ self.addEventListener("message", (event) => {
     const result = await cacheCardArt(Array.isArray(data.urls) ? data.urls : []);
     reply(event, { ok: true, type: data.type, ...result });
   })());
-  // Every card's art of this build (the page asks once the shell is in).
+  // Every card's small art of this build (the page asks once the shell is in); a full picture comes when it is shown.
   if (data.type === "CACHE_ALL_CARD_ART") event.waitUntil((async () => {
     await pruneCardArt();
-    const result = await cacheCardArt([...CARD_ART_HREFS]);
-    reply(event, { ok: true, type: data.type, total: CARD_ART_HREFS.size, ...result });
+    const result = await cacheCardArt([...CARD_THUMB_HREFS]);
+    reply(event, { ok: true, type: data.type, total: CARD_THUMB_HREFS.size, ...result });
   })());
   if (data.type === "GET_PWA_CACHE_STATUS") event.waitUntil((async () => {
-    const art = (await (await caches.open(ART_CACHE)).keys()).length;
-    reply(event, { ok: true, type: data.type, enabled: await enabled(), art, artTotal: CARD_ART_HREFS.size });
+    const art = (await (await caches.open(ART_CACHE)).keys()).filter((request) => CARD_THUMB_HREFS.has(request.url)).length;
+    reply(event, { ok: true, type: data.type, enabled: await enabled(), art, artTotal: CARD_THUMB_HREFS.size });
   })());
 });
 

@@ -1,5 +1,6 @@
 import { CARD_LIBRARY, USER_CARDS } from '../data/cards.js';
 import { CARD_ART } from '../data/card-art.generated.js';
+import { CARD_ART_THUMB } from '../data/card-art-thumb.js';
 import { BUILDABLE_CARDS, DECK_COLOR_OPTIONS, DECK_STRATEGIES, MAX_SAVED_DECKS, copyLimit, validateDeck } from '../game/deck-builder.js';
 import { isObCard } from '../game/card-types.js';
 import { cardEffectHtml } from './ability-help.js';
@@ -26,7 +27,7 @@ function cardsHtml(ui, check) {
   const card=CARD_LIBRARY[id];
   if(card) copiesByName.set(card.name,(copiesByName.get(card.name)??0)+Number(count));
  }
- const art=c=>CARD_ART[c.id]?`<img src="${esc(CARD_ART[c.id])}" alt="" loading="lazy" decoding="async">`:`<span class="deck-art-missing">${esc(c.name[0])}</span>`;
+ const art=c=>CARD_ART_THUMB[c.id]?`<img src="${esc(CARD_ART_THUMB[c.id])}" alt="" loading="lazy" decoding="async">`:`<span class="deck-art-missing">${esc(c.name[0])}</span>`;
  // A card's own limit (copyLimit, 規則書2.1): DANGER! one, a card with no limit ∞, a user's 同名n枚 first. The game's
  // rule for the deck says whether the user set it (deck-builder.js ruleFor reads it from the same text).
  const rule={...check.rule,sameNameByUser:/同名\d+枚/.test(USER_CARDS[draft.userId]?.deckRule??'')};
@@ -42,7 +43,7 @@ function cardsHtml(ui, check) {
 function detail(ui) {
  const c=CARD_LIBRARY[ui.detailId];if(!c)return '';
  const text=cardEffectHtml(c.text);
- return `<div class="deck-detail-overlay" role="dialog" aria-modal="true" aria-label="カード詳細"><section><button data-deck-detail-close>閉じる</button>${CARD_ART[c.id]?`<img src="${esc(CARD_ART[c.id])}" alt="">`:''}<div><h2>${esc(c.name)}</h2><p>${esc(c.id)} · ${esc(c.category)} · メモリ ${esc(c.cost??'–')}</p><p>${esc((c.classes??[]).join(' / '))}</p><p class="card-effect-copy">${text}</p><button data-deck-minus="${c.id}" ${(ui.draft.cards[c.id]??0)?'':'disabled'}>−</button> ${ui.draft.cards[c.id]??0}枚 <button data-deck-plus="${c.id}">＋</button></div></section></div>`;
+ return `<div class="deck-detail-overlay" role="dialog" aria-modal="true" aria-label="カード詳細"><section><button data-deck-detail-close>閉じる</button>${CARD_ART[c.id]?`<img src="${esc(CARD_ART[c.id])}" alt="" loading="lazy" decoding="async">`:''}<div><h2>${esc(c.name)}</h2><p>${esc(c.id)} · ${esc(c.category)} · メモリ ${esc(c.cost??'–')}</p><p>${esc((c.classes??[]).join(' / '))}</p><p class="card-effect-copy">${text}</p><button data-deck-minus="${c.id}" ${(ui.draft.cards[c.id]??0)?'':'disabled'}>−</button> ${ui.draft.cards[c.id]??0}枚 <button data-deck-plus="${c.id}">＋</button></div></section></div>`;
 }
 export function deckPresentation(state,{view=state.deckBuilder.view??'pc',effectsEnabled=state.deckBuilder.effectsEnabled??false}={}) {
  const ui=state.deckBuilder,draft=ui.draft,check=validateDeck(draft);

@@ -1,9 +1,18 @@
 import { attachBoardCamera } from './wireframe/camera.js';
 import { wireframePreviewHtml, fitPixelLines } from './wireframe/board-view.js';
-import { createBoardScene } from './wireframe/board-scene.js';
 import { attachLifeView } from './wireframe/life-view.js';
-import { createHudScene } from './wireframe/hud-scene.js';
 import { loadHudSprites } from './wireframe/hud-sprites.js';
+
+// The WebGL board and HUD (three.js) are fetched only for full: compat never asks for them. Once asked they are
+// kept for the page; main.js asks at boot in full, so a match rarely waits. Until they are in, the SVG board and CSS
+// HUD stand, as they do when WebGL fails.
+let webglScenes = null, webglLoading = null;
+export function loadWebglScenes() {
+  webglLoading ??= Promise.all([import('./wireframe/board-scene.js'), import('./wireframe/hud-scene.js')])
+    .then(([board, hud]) => { webglScenes = { createBoardScene: board.createBoardScene, createHudScene: hud.createHudScene }; return webglScenes; })
+    .catch(error => { webglLoading = null; throw error; });
+  return webglLoading;
+}
 
 // The drawn parts of a mounted match that live outside the HTML: the wireframe
 // camera, its 3D board and hover preview, the PS1 turn/hex buttons and the life view.
@@ -24,6 +33,14 @@ export function createSurfaceScenes({ root, boardStyle, renderQuality, latest, l
   const markHud = () => root.querySelector('.wf-hud-model')?.parentElement?.classList.toggle('wf-hud-rendered', Boolean(hudScene) && hudUsable);
   const lost = usable => { if (!usable) onContextLost(); };
   let spritesReady = false, spritesAsked = false, disposed = false;
+  // the last sync's state: drawn again once the WebGL scenes have come in
+  let lastSync = null, webglAsked = false;
+  const askWebgl = () => {
+    if (lowGpu || webglScenes || webglAsked) return;
+    webglAsked = true;
+    loadWebglScenes().then(() => { if (!disposed && !lowGpu && lastSync) scenes.sync(lastSync.next, lastSync.effectsEnabled, true); },
+      () => { webglAsked = false; /* the SVG board and CSS HUD stay */ });
+  };
   const markSprites = () => root.querySelector('.wf-turn-controls')?.classList.toggle('wf-hud-sprites', lowGpu && spritesReady);
   const askSprites = () => {
     if (!lowGpu || spritesAsked) return;
@@ -35,10 +52,12 @@ export function createSurfaceScenes({ root, boardStyle, renderQuality, latest, l
     const overlay = root.querySelector('.wf-preview');
     if (overlay && latest()) overlay.innerHTML = wireframePreviewHtml(latest(),boardHover);
   };
-  return Object.freeze({
+  const scenes = Object.freeze({
     // `redraw` is false for a UI-local render: the board, its camera and the HUD canvases
     // then keep what they drew, since only the runtime state or the hosts change them.
     sync(next, effectsEnabled, redraw = true) {
+      lastSync = { next, effectsEnabled };
+      askWebgl();
       if (boardStyle === 'wireframe') {
         const svg = root.querySelector('.wire-board');
         if (svg !== cameraNode) {
@@ -49,9 +68,9 @@ export function createSurfaceScenes({ root, boardStyle, renderQuality, latest, l
           boardCamera = svg ? attachBoardCamera(svg) : null;
           boardUsable = true;
         }
-        if(svg && !lowGpu && !boardScene && boardTried !== svg){
+        if(svg && !lowGpu && webglScenes && !boardScene && boardTried !== svg){
           boardTried = svg;
-          try { boardScene=createBoardScene(root.querySelector('.wf-board-model'),svg,renderQuality,{onUsable:usable => { boardUsable = usable; markBoard(); lost(usable); }}); }
+          try { boardScene=webglScenes.createBoardScene(root.querySelector('.wf-board-model'),svg,renderQuality,{onUsable:usable => { boardUsable = usable; markBoard(); lost(usable); }}); }
           catch { /* SVG remains a complete operable fallback without WebGL. */ }
         }
         markBoard();
@@ -65,9 +84,9 @@ export function createSurfaceScenes({ root, boardStyle, renderQuality, latest, l
       if(hudNode!==hudCanvas){
         hudScene?.dispose();hudScene=null;hudNode=hudCanvas;hudUsable=true;
       }
-      if(hudCanvas && !lowGpu && !hudScene && hudTried !== hudCanvas){
+      if(hudCanvas && !lowGpu && webglScenes && !hudScene && hudTried !== hudCanvas){
         hudTried = hudCanvas;
-        try{hudScene=createHudScene(hudCanvas,renderQuality,{onUsable:usable => { hudUsable = usable; markHud(); lost(usable); }});}catch{/* The CSS buttons stay as they are. */}
+        try{hudScene=webglScenes.createHudScene(hudCanvas,renderQuality,{onUsable:usable => { hudUsable = usable; markHud(); lost(usable); }});}catch{/* The CSS buttons stay as they are. */}
       }
       markHud(); askSprites(); markSprites();
       const hudFresh = redraw || !lifeView || hudCanvas !== hudSynced;
@@ -87,7 +106,7 @@ export function createSurfaceScenes({ root, boardStyle, renderQuality, latest, l
         boardScene?.dispose(); boardScene = null; hudScene?.dispose(); hudScene = null; markBoard(); markHud();
         for (const canvas of root.querySelectorAll('.wf-board-model, .wf-hud-model')) { canvas.width = 1; canvas.height = 1; }
       }
-      else { boardTried = null; hudTried = null; boardUsable = true; hudUsable = true; sceneNode = null; hudSynced = null; }
+      else { boardTried = null; hudTried = null; boardUsable = true; hudUsable = true; sceneNode = null; hudSynced = null; askWebgl(); }
     },
     // The drawing resolution of the render mode. The life view resizes at once; the board and HUD
     // scenes only exist in full: a scale picked during a match (the debug window) drops them, and the
@@ -115,7 +134,8 @@ export function createSurfaceScenes({ root, boardStyle, renderQuality, latest, l
       disposed = true;
       cameraNode?.removeEventListener('board-camera-change',fitLines);
       boardCamera?.dispose(); boardScene?.dispose();lifeView?.dispose();boardCamera = null; boardScene=null;lifeView=null;cameraNode = null;
-      hudScene?.dispose();hudScene=null;hudNode=null;
+      hudScene?.dispose();hudScene=null;hudNode=null;lastSync=null;
     }
   });
+  return scenes;
 }
