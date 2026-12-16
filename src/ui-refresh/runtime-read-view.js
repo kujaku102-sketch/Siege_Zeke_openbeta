@@ -133,6 +133,14 @@ function visibleCards(model) {
   return result;
 }
 
+// The detail's art, inside a <picture> that holds its focus and zoom (the img inherits them). The picture lays out as
+// nothing (display:contents) except in the card detail's scrolling body, where it is the art's own box and carries
+// the black veil that darkens the art as the text rises (hud-skin.css).
+function detailArtImage(card,profile) {
+  if (!CARD_ART[card.definition.id]) return cardArt(card,'detail-art-image',false,true);
+  return `<picture class="detail-art-shade" style="--art-focus-x:${profile.focusX}%;--art-focus-y:${profile.focusY}%;--art-zoom:${profile.zoom}">${cardArt(card,'detail-art-image',true,true)}</picture>`;
+}
+
 function detailHtml(model,presentation) {
   const inspection = presentation.inspection;
   const current = visibleCards(model).find(item => item.cardRef === model.ui.detailCardRef);
@@ -142,7 +150,7 @@ function detailHtml(model,presentation) {
     ? {...inspection,mounted:[]} : null;
   if (!card) return '';
   const profile = cardArtProfile(card.definition);
-  const art = `<${CARD_ART[card.definition.id] ? 'button data-runtime-art="'+esc(card.cardRef)+'"' : 'div'} class="detail-art color-${colorClass(card.definition.color)} art-${profile.orientation} ${CARD_ART[card.definition.id] ? 'has-art' : ''}">${cardArt(card,'detail-art-image',false,true)}<span>ARTWORK / EXPAND</span><small>${esc(card.definition.id)}</small></${CARD_ART[card.definition.id] ? 'button' : 'div'}>`;
+  const art = `<${CARD_ART[card.definition.id] ? 'button data-runtime-art="'+esc(card.cardRef)+'"' : 'div'} class="detail-art color-${colorClass(card.definition.color)} art-${profile.orientation} ${CARD_ART[card.definition.id] ? 'has-art' : ''}">${detailArtImage(card,profile)}<span>ARTWORK / EXPAND</span><small>${esc(card.definition.id)}</small></${CARD_ART[card.definition.id] ? 'button' : 'div'}>`;
   // The frame takes the card's color; everything else wears the shared panel look. The head and the card's name
   // stay put at the top; the art and the text below them scroll (.detail-body; 文豪, 2026-11-07: 「固定に変えていく」).
   return `<aside class="r2-detail cp-panel cp-card" data-card-color="${colorClass(card.definition.color)}" data-card-id="${esc(card.definition.id)}" aria-label="カード詳細">${panelHeadHtml({ eyebrow: 'CARD INSPECTOR', sub: esc(card.definition.id), title: 'カード詳細', close: 'data-close-detail', closeLabel: 'カード詳細を閉じる' })}<div class="detail-heading"><span>${esc(card.definition.category)} / COST ${card.computed.currentCost}</span><h2>${esc(card.definition.name)}</h2></div><div class="detail-body" data-patch-keep="style">${art}<section class="card-inspector"><dl class="detail-grid"><div class="detail-location"><dt>場所</dt><dd>${esc(card.location?.zone ?? '一時確認')}</dd></div><div class="detail-state"><dt>状態</dt><dd>${card.status.sleep ? 'スリープ' : 'スタンバイ'}${card.status.residentActive ? ' / レジデント' : ''}</dd></div><div class="detail-atk"><dt>ATK</dt><dd>${card.computed.currentAtk}</dd></div><div class="detail-str"><dt>STR</dt><dd>${card.computed.currentStr} / ${card.computed.maxStr}${card.status.damage ? ` / ダメージ${card.status.damage}` : ''}</dd></div><div class="detail-class"><dt>クラス</dt><dd>${(card.definition.classes ?? []).map(name => `<span class="detail-class-tag">${esc(name)}</span>`).join('')}</dd></div></dl><section class="detail-section effect-text-section"><h3>効果テキスト</h3><p class="card-effect-copy">${cardEffectHtml(card.definition.text || '効果なし')}</p></section><section class="detail-section runtime-detail-section"><h3>付与・残数</h3>${runtimeComponentRowsHtml(card.computed.components,esc)}</section><section class="detail-section layer-detail-section"><h3>レイヤー ${card.mounted.length+1}</h3><ol>${[card,...card.mounted].map((layer,index) => `<li class="layer-${index === 0 ? 'top' : layer.location?.role ?? 'layered'}"><b>L${index+1}</b><span>${esc(layer.definition.name)}</span><small>${esc(layer.definition.category)}</small></li>`).join('')}</ol></section></section></div></aside>`;

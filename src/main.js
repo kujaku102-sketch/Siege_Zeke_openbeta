@@ -165,10 +165,12 @@ function renderShell(replace = false) {
   restoreDeckViewport(root,viewport);
   // The flow screen's glass goes first: a title coming back slides in over the page it leaves (crt-slide.js).
   syncFlowCrtViewport(root,flowEffects());
-  syncEntryLogoGlitch(root,entryEffects(),{profile:host.logoNoiseProfile,videoFile:entryLogoVideoFile});
-  syncEntryCrtViewport(root,entryEffects(),{menuOpen:host.options,debugOpen:Boolean(host.options && host.debug),
-    debug:{build:host.build,errors:host.errors,memory:host.memory,renderScale:host.renderScale ?? 1,renderScaleUrl:host.renderScaleUrl,compat:host.render?.mode === 'compat',fxSpeed:host.fxSpeed},view:host.view,fullscreen:host.fullscreen,tapDetails:host.tapDetails,effectsEnabled:host.effectsEnabled,masterVolume:host.masterVolume,storedCounts:host.storedCounts,sendMatchLogs:host.sendMatchLogs,discordLogin:host.discordLogin,showAvatar:host.showAvatar,
+  // The title's glass plays the logo noise in its own context; the noise gets a canvas of its own only without the glass.
+  const logoNoise = {profile:host.logoNoiseProfile,videoFile:entryLogoVideoFile};
+  const entryGlass = syncEntryCrtViewport(root,entryEffects(),{menuOpen:host.options,debugOpen:Boolean(host.options && host.debug),
+    debug:{build:host.build,errors:host.errors,memory:host.memory,renderScale:host.renderScale ?? 1,renderScaleUrl:host.renderScaleUrl,compat:host.render?.mode === 'compat',fxSpeed:host.fxSpeed},view:host.view,fullscreen:host.fullscreen,tapDetails:host.tapDetails,effectsEnabled:host.effectsEnabled,masterVolume:host.masterVolume,storedCounts:host.storedCounts,sendMatchLogs:host.sendMatchLogs,discordLogin:host.discordLogin,showAvatar:host.showAvatar,logoNoise,
     onReadyChange:() => syncLiveInputLocks(root,{optionsOpen:host.options || Boolean(host.debug),entryCrtReady:Boolean(root.querySelector('.r2-entry-crt-ready'))})});
+  syncEntryLogoGlitch(root,entryEffects() && !entryGlass,logoNoise);
   syncLiveInputLocks(root,{optionsOpen:host.options || Boolean(host.debug),entryCrtReady:Boolean(root.querySelector('.r2-entry-crt-ready'))});
   mobileViewport.sync(host.view,host.screen);
 }

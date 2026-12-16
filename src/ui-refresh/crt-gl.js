@@ -13,14 +13,31 @@ void main() {
   v_uv = a_uv;
 }`;
 
-export const fragmentSource = `
+// With `logoNoise`, the glass also shows the title's logo noise (logo-noise-renderer.js), drawn into a texture of the
+// glass's own context: inside u_noiseBox (the page's uv, x y width height) the page lies over it, where the page left
+// a hole (alpha 0) for it. That page is uploaded with its alpha premultiplied.
+const crtFragment = logoNoise => `
 precision mediump float;
 uniform sampler2D u_title;
 uniform float u_time;
-varying vec2 v_uv;
+${logoNoise ? `uniform sampler2D u_noise;
+uniform vec4 u_noiseBox;
+uniform float u_noiseOn;
+` : ""}varying vec2 v_uv;
 float tapeNoise(vec2 seed) {
   return fract(sin(dot(seed, vec2(127.1, 311.7))) * 43758.5453);
 }
+vec3 page(vec2 uv) {
+  vec4 ink = texture2D(u_title, uv);
+${logoNoise ? `  // Under the page: the noise in its box, the page's white around it (the hole's edge pixels may fall just outside).
+  vec3 under = vec3(1.0);
+  if (u_noiseOn > 0.5) {
+    vec2 q = (uv - u_noiseBox.xy) / u_noiseBox.zw;
+    if (q.x >= 0.0 && q.x <= 1.0 && q.y >= 0.0 && q.y <= 1.0) under = texture2D(u_noise, vec2(q.x, 1.0 - q.y)).rgb;
+  }
+  return under * (1.0 - ink.a) + ink.rgb;
+` : `  return ink.rgb;
+`}}
 void main() {
   float frame = floor(u_time * 18.0);
   float burstTick = floor(u_time * 0.625);
@@ -33,11 +50,10 @@ void main() {
   float tear = tornRow * (tapeNoise(vec2(row, burstTick + 3.0)) - 0.5) * 0.033;
   vec2 sampleUv = clamp(v_uv + vec2(tear + trackingBand * 0.003, 0.0), 0.001, 0.999);
   float chroma = abs(tear) * 0.45 + trackingBand * 0.0018;
-  vec4 center = texture2D(u_title, sampleUv);
   vec3 ink = vec3(
-    texture2D(u_title, clamp(sampleUv + vec2(chroma, 0.0), 0.001, 0.999)).r,
-    center.g,
-    texture2D(u_title, clamp(sampleUv - vec2(chroma, 0.0), 0.001, 0.999)).b
+    page(clamp(sampleUv + vec2(chroma, 0.0), 0.001, 0.999)).r,
+    page(sampleUv).g,
+    page(clamp(sampleUv - vec2(chroma, 0.0), 0.001, 0.999)).b
   );
   float edge = length((v_uv - 0.5) * vec2(1.18, 1.0));
   float vignette = 1.0 - 0.52 * smoothstep(0.31, 0.72, edge);
@@ -53,6 +69,8 @@ void main() {
   ink = mix(ink, bandColor, clamp(tornRow * 0.28 + trackingBand * 0.36, 0.0, 0.6));
   gl_FragColor = vec4(ink * vignette * scan, 1.0);
 }`;
+export const fragmentSource = crtFragment(false);
+export const entryFragmentSource = crtFragment(true);
 
 export function compile(gl, type, source) {
   const shader = gl.createShader(type);

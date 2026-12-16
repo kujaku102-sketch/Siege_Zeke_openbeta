@@ -86,7 +86,12 @@ body[data-view] .r2-content .r2-detail.cp-card { --detail-dim:0; --detail-clear:
 body[data-view="mobile"] .r2-content .r2-detail.cp-card { --detail-clear:.35; }
 body[data-view] .r2-content .r2-detail.cp-card > .detail-body { position:relative; z-index:1; flex:1 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
 body[data-view] .r2-content .r2-detail.cp-card .detail-body > .detail-art { position:sticky; top:0; z-index:0; display:block; height:0; overflow:visible; }
-body[data-view] .r2-content .r2-detail.cp-card .detail-body > .detail-art img { position:absolute; top:0; left:0; width:100%; height:auto; filter:brightness(calc(1 - .72 * var(--detail-dim))); }
+/* The art darkens under a black veil whose opacity follows --detail-dim, not under a filter, so scrolling repaints no
+   filter: the art under black at opacity a is brightness(1 - a). The veil is the art's own box (the <picture>), the
+   art itself laid out in it. */
+body[data-view] .r2-content .r2-detail.cp-card .detail-body > .detail-art .detail-art-shade { display:block; position:absolute; top:0; left:0; width:100%; }
+body[data-view] .r2-content .r2-detail.cp-card .detail-body > .detail-art .detail-art-shade::after { content:""; position:absolute; inset:0; background:#000; opacity:calc(.72 * var(--detail-dim)); }
+body[data-view] .r2-content .r2-detail.cp-card .detail-body > .detail-art img { position:static; display:block; width:100%; height:auto; }
 body[data-view] .r2-content .r2-detail.cp-card .detail-body > .detail-art::before { display:block; inset:0 0 auto; aspect-ratio:5/8; z-index:1;
   /* The box is 1.6 widths tall: the text begins at --detail-clear / 1.6 of it. */
   background:linear-gradient(to bottom,transparent calc(var(--detail-clear) / 1.6 * 100% - 10%),#08111aaa calc(var(--detail-clear) / 1.6 * 100%),var(--detail-base) calc(var(--detail-clear) / 1.6 * 100% + 10%)); opacity:calc(1 - var(--detail-dim)); }
@@ -94,14 +99,14 @@ body[data-view] .r2-content .r2-detail.cp-card .detail-body > .card-inspector { 
   background:linear-gradient(to bottom,transparent,color-mix(in srgb,var(--detail-base) calc(var(--detail-dim) * 70%),transparent) 3rem); }
 
 /* No artwork yet: a provisional box marked NO IMAGE fills the clear room above the text, no taller, so its mark sits
-   above the text, not beside it. */
-body[data-view] .r2-content .r2-detail.cp-card .detail-body > .detail-art:not(.has-art)::before { display:none; }
+   above the text, not beside it. It darkens under the same black veil (its ::before, over it). */
+body[data-view] .r2-content .r2-detail.cp-card .detail-body > .detail-art:not(.has-art)::before { position:absolute; top:0; right:auto; bottom:auto; left:0; width:100%; aspect-ratio:1 / var(--detail-clear); z-index:1;
+  background:#000; opacity:calc(.72 * var(--detail-dim)); }
 body[data-view] .r2-content .r2-detail.cp-card .detail-body > .detail-art:not(.has-art)::after { content:"NO IMAGE"; display:grid; place-items:center;
   position:absolute; top:0; right:auto; bottom:auto; left:0; width:100%; aspect-ratio:1 / var(--detail-clear); box-sizing:border-box; clip-path:none;
   border:1px solid color-mix(in srgb,var(--cp-frame) 55%,transparent); outline:1px solid color-mix(in srgb,var(--cp-frame) 18%,transparent); outline-offset:calc(var(--u) * -.625);
   background:repeating-linear-gradient(135deg,#0d1b26 0 6px,#08111a 6px 12px);
-  color:color-mix(in srgb,var(--cp-frame) 65%,var(--cp-dim)); font:700 max(.625rem, calc(var(--u) * 1.125))/1 SZMakinas,monospace; letter-spacing:.28em; text-indent:.28em;
-  filter:brightness(calc(1 - .72 * var(--detail-dim))); }
+  color:color-mix(in srgb,var(--cp-frame) 65%,var(--cp-dim)); font:700 max(.625rem, calc(var(--u) * 1.125))/1 SZMakinas,monospace; letter-spacing:.28em; text-indent:.28em; }
 
 /* Pile counts: hidden until the count button is held. Own counts cyan, the opponent's magenta. */
 .r2-wireframe-view .wf-count-tags { display:none; }
@@ -134,6 +139,8 @@ body[data-view] .r2-content .r2-detail.cp-card .detail-body > .detail-art:not(.h
    and scrolls sideways. */
 .user-detail-modal { position:fixed; inset:0; z-index:55; display:grid; place-items:center; background:#03060bd1; backdrop-filter:blur(5px);
   padding:calc(calc(var(--u) * .75) + env(safe-area-inset-top,0px)) calc(calc(var(--u) * .75) + env(safe-area-inset-right,0px)) calc(calc(var(--u) * .75) + env(safe-area-inset-bottom,0px)) calc(calc(var(--u) * .75) + env(safe-area-inset-left,0px)); }
+/* Compat render mode: no blur behind it (heavy on WebKit), a darker veil instead so the match behind stays quiet. */
+.live-low-gpu .user-detail-modal { -webkit-backdrop-filter:none; backdrop-filter:none; background:#03060bf0; }
 .r2-content .user-detail-modal > .ud-panel { width:min(calc(var(--u) * 65),100%); max-height:100%; overflow:auto; padding:calc(var(--u) * 1) calc(var(--u) * 1.25) calc(var(--u) * 1.125); }
 .ud-panel .ud-grid { display:grid; grid-template-columns:minmax(calc(var(--u) * 15),calc(var(--u) * 20.625)) 1fr; gap:calc(var(--u) * .875); width:100%; }
 .ud-panel .ud-col { display:flex; flex-direction:column; gap:calc(var(--u) * .75); min-width:0; }
