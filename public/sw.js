@@ -16,6 +16,16 @@ async function enabled() {
   return Boolean(await caches.match(ENABLED_REQUEST, { cacheName: META_CACHE }));
 }
 
+// Whether the cache is on, kept while this worker lives so a request does not look it up (pwa3): read from the meta
+// cache once, set by ENABLE_PWA_CACHE when it puts the meta in, and read again after one that fails.
+let cacheOn = null;
+let cacheOnRead = null;
+function cacheEnabled() {
+  if (cacheOn !== null) return cacheOn;
+  cacheOnRead ??= enabled().then((on) => { cacheOnRead = null; cacheOn ??= on; return cacheOn; });
+  return cacheOnRead;
+}
+
 async function enabledRevision() {
   const response = await caches.match(ENABLED_REQUEST, { cacheName: META_CACHE });
   return response ? response.text() : null;
@@ -119,6 +129,7 @@ self.addEventListener("message", (event) => {
     try {
       if (await enabledRevision() === VERSION && await shellReady()) {
         await dropEarlierShells();
+        cacheOn = true;
         reply(event, { ok: true, type: data.type, reused: true });
         return;
       }
@@ -127,8 +138,10 @@ self.addEventListener("message", (event) => {
       await dropEarlierShells();
       const meta = await caches.open(META_CACHE);
       await meta.put(ENABLED_REQUEST, new Response(VERSION));
+      cacheOn = true;
       reply(event, { ok: true, type: data.type });
     } catch (error) {
+      cacheOn = null;
       await dropEarlierShells().catch(() => {});
       reply(event, { ok: false, type: data.type, error: String(error?.message ?? error) });
     }
@@ -152,12 +165,16 @@ self.addEventListener("message", (event) => {
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return;
+  // Each cache is looked up only for what it can hold (pwa3): the shell holds SHELL_HREFS (a page under its address
+  // without the query), the art cache the listed card art. Anything else, or everything while the cache is off, is
+  // left to the browser: once the worker knows, it does not answer at all, as if there were none.
+  const navigate = request.mode === "navigate";
+  const art = CARD_ART_HREFS.has(request.url);
+  const shell = SHELL_HREFS.has(request.url);
+  if (cacheOn === false || (cacheOn === true && !navigate && !art && !shell)) return;
   event.respondWith((async () => {
-    const cachedShellResponse = await caches.match(request, { cacheName: SHELL_CACHE, ignoreVary: true });
-    const cachedArtResponse = await caches.match(request, { cacheName: ART_CACHE, ignoreVary: true });
-    const pwaEnabled = await enabled();
-    if (!pwaEnabled && !cachedShellResponse && !cachedArtResponse) return fetch(request);
-    if (request.mode === "navigate") {
+    if (!await cacheEnabled()) return fetch(request);
+    if (navigate) {
       // The entry pages (/, /pc/, /mobile/) are kept under their address without its query, one each; any other page
       // is fetched as it is. Offline, the page's own entry, else the title.
       const key = pageKey(request.url);
@@ -170,16 +187,16 @@ self.addEventListener("fetch", (event) => {
         return (await caches.match(key, { cacheName: SHELL_CACHE, ignoreVary: true })) ?? (await caches.match(new URL("./", self.registration.scope).href, { cacheName: SHELL_CACHE, ignoreVary: true })) ?? Response.error();
       }
     }
-    if (CARD_ART_HREFS.has(request.url)) {
+    if (art) {
+      const cachedArtResponse = await caches.match(request, { cacheName: ART_CACHE, ignoreVary: true });
       if (cachedArtResponse) return cachedArtResponse;
       const response = await fetch(request);
       if (response.ok) (await caches.open(ART_CACHE)).put(request, response.clone());
       return response;
     }
-    if (cachedShellResponse) {
-      return cachedShellResponse;
-    }
-    if (SHELL_HREFS.has(request.url)) {
+    if (shell) {
+      const cachedShellResponse = await caches.match(request, { cacheName: SHELL_CACHE, ignoreVary: true });
+      if (cachedShellResponse) return cachedShellResponse;
       return fetch(request).then(async (response) => {
         if (response.ok) (await caches.open(SHELL_CACHE)).put(request, response.clone());
         return response;
