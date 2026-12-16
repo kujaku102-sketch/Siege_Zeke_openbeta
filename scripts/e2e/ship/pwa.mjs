@@ -50,7 +50,10 @@ try {
   await normalPage.waitForFunction(() => document.documentElement.dataset.pwaArt === "ready", null, { timeout: 120000 });
   const normalSnapshot = await cacheSnapshot(normalPage);
   if (normalSnapshot[shellName]?.length !== shellCount) throw new Error(`ordinary tab: the shell is not complete: ${JSON.stringify(Object.keys(normalSnapshot))}`);
-  if ((normalSnapshot[artName] ?? []).length !== artCount) throw new Error(`ordinary tab: card art ${(normalSnapshot[artName] ?? []).length} of ${artCount}`);
+  // The worker reads ahead the pictures it lists as its own to read ahead (the small card art; a full picture is fetched when a detail shows it): that count comes from the build's worker, not from this script.
+  const readAhead = (await messageWorker(normalPage, "GET_PWA_CACHE_STATUS")).artTotal;
+  if (!Number.isInteger(readAhead) || readAhead < 1 || readAhead > artCount) throw new Error(`the worker reports no valid read-ahead card art count: ${readAhead} of ${artCount} in the manifest`);
+  if ((normalSnapshot[artName] ?? []).length !== readAhead) throw new Error(`ordinary tab: card art ${(normalSnapshot[artName] ?? []).length} of ${readAhead}`);
   report.normalBrowser = true;
   // A page address with a query is the same entry: the shell does not grow.
   await normalPage.goto(new URL("?e2e=1", base).toString(), { waitUntil: "networkidle" });
