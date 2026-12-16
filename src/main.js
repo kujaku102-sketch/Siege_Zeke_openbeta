@@ -136,10 +136,12 @@ function setRenderScale(value) {
 const entryEffects = () => host.screen === 'entry' && host.effectsEnabled && !lowGpu() && !host.deckBuilder.open && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 // The flow screens take the title's curved CRT on the same terms (文豪, 2026-11-05).
 const flowEffects = () => isFlowScreen(host.screen) && host.effectsEnabled && !lowGpu() && !host.deckBuilder.open && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let webglPrefetched = false;
 function renderShell(replace = false) {
   host.render = renderMode();host.renderUrl = urlRenderPreference(location.search);host.renderScaleUrl = urlRenderScale(location.search);
-  // full: the WebGL board and HUD (three.js) are fetched now, so a match does not wait for them; compat never fetches them
-  if (host.render.mode !== 'compat') loadWebglScenes().catch(() => {});
+  // full: the WebGL board and HUD (three.js) are fetched once, at the first render in full, so a match does not wait
+  // for them; compat never fetches them. After a failure only a match opened later asks again (surface-scenes).
+  if (host.render.mode !== 'compat' && !webglPrefetched) {webglPrefetched = true;loadWebglScenes().catch(() => {});}
   document.body.dataset.view = host.view;
   const viewport = captureDeckViewport(root);
   host.fullscreen = isFullscreen(document);

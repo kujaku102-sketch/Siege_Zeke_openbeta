@@ -3,9 +3,10 @@ import { wireframePreviewHtml, fitPixelLines } from './wireframe/board-view.js';
 import { attachLifeView } from './wireframe/life-view.js';
 import { loadHudSprites } from './wireframe/hud-sprites.js';
 
-// The WebGL board and HUD (three.js) are fetched only for full: compat never asks for them. Once asked they are
-// kept for the page; main.js asks at boot in full, so a match rarely waits. Until they are in, the SVG board and CSS
-// HUD stand, as they do when WebGL fails.
+// The WebGL board and HUD (three.js) are fetched only for full: compat never asks for them. Once in they are kept for
+// the page; main.js asks once at the first render in full, so a match rarely waits. Until they are in, the SVG board and
+// CSS HUD stand, as they do when WebGL fails. A failed load is forgotten here, so the next asker fetches again: each
+// mounted match asks at most once (askWebgl), and no render asks twice.
 let webglScenes = null, webglLoading = null;
 export function loadWebglScenes() {
   webglLoading ??= Promise.all([import('./wireframe/board-scene.js'), import('./wireframe/hud-scene.js')])
@@ -39,7 +40,7 @@ export function createSurfaceScenes({ root, boardStyle, renderQuality, latest, l
     if (lowGpu || webglScenes || webglAsked) return;
     webglAsked = true;
     loadWebglScenes().then(() => { if (!disposed && !lowGpu && lastSync) scenes.sync(lastSync.next, lastSync.effectsEnabled, true); },
-      () => { webglAsked = false; /* the SVG board and CSS HUD stay */ });
+      () => { /* the SVG board and CSS HUD stay for this match; a match opened later asks again */ });
   };
   const markSprites = () => root.querySelector('.wf-turn-controls')?.classList.toggle('wf-hud-sprites', lowGpu && spritesReady);
   const askSprites = () => {
