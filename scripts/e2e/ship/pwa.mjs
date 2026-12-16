@@ -12,6 +12,17 @@ const evidenceRoot = path.resolve("docs/ui-upgrade/evidence/UI-007");
 const OLD_SHELL_CACHE = "sz-pwa-shell-old-revision";
 const OLD_ART_CACHE = "sz-pwa-card-art-old-revision";
 
+// A condition that needs an await is read again and again (page.evaluate) until it holds: waitForFunction would take the Promise of an async function as true at once.
+const untilAsync = async (page, fn, what, timeout = 30000) => {
+  const end = Date.now() + timeout;
+  let last = null;
+  for (;;) {
+    try { if (await page.evaluate(fn)) return; } catch (error) { last = error; } // a page that is just navigating cannot be read for a moment
+    if (Date.now() > end) throw new Error(`never: ${what}${last ? ` (${String(last.message).split("\n")[0]})` : ""}`);
+    await page.waitForTimeout(100);
+  }
+};
+
 const cacheSnapshot = (page) => page.evaluate(async () => Object.fromEntries(await Promise.all((await caches.keys()).map(async (name) => {
   const cache = await caches.open(name);
   return [name, (await cache.keys()).map((request) => request.url)];
@@ -44,7 +55,7 @@ try {
   const normalContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const normalPage = await normalContext.newPage();
   await normalPage.goto(base.toString(), { waitUntil: "networkidle" });
-  await normalPage.waitForFunction(async () => Boolean(await navigator.serviceWorker.getRegistration()));
+  await untilAsync(normalPage, async () => Boolean(await navigator.serviceWorker.getRegistration()), "the service worker is registered");
   // An ordinary tab keeps the whole shell too (not only an installed app), and then every card picture of the build.
   await normalPage.waitForFunction(() => document.documentElement.dataset.pwaCache === "ready", null, { timeout: 60000 });
   await normalPage.waitForFunction(() => document.documentElement.dataset.pwaArt === "ready", null, { timeout: 120000 });
@@ -140,9 +151,9 @@ try {
   const unregistered = await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).unregister());
   if (!unregistered) throw new Error("service worker update probe could not unregister the old revision");
   await page.reload({ waitUntil: "networkidle" });
-  await page.waitForFunction(async () => Boolean((await navigator.serviceWorker.getRegistration())?.active));
+  await untilAsync(page, async () => Boolean((await navigator.serviceWorker.getRegistration())?.active), "the service worker is active");
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
-  await page.waitForFunction(async () => !(await caches.keys()).some((name) => name.includes("old-revision")));
+  await untilAsync(page, async () => !(await caches.keys()).some((name) => name.includes("old-revision")), "the old revision's caches are removed");
   report.oldCacheCleanup = true;
 
   await page.evaluate(async ({ shellName, artName }) => { await caches.delete("sz-pwa-meta"); await caches.delete(shellName); await caches.delete(artName); }, { shellName, artName });

@@ -6,6 +6,17 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { openBrowser } from "../parts/browser.mjs";
 
+// A condition that needs an await is read again and again (page.evaluate) until it holds: waitForFunction would take the Promise of an async function as true at once.
+const untilAsync = async (page, fn, what, timeout = 30000) => {
+  const end = Date.now() + timeout;
+  let last = null;
+  for (;;) {
+    try { if (await page.evaluate(fn)) return; } catch (error) { last = error; } // a page that is just navigating cannot be read for a moment
+    if (Date.now() > end) throw new Error(`never: ${what}${last ? ` (${String(last.message).split("\n")[0]})` : ""}`);
+    await page.waitForTimeout(100);
+  }
+};
+
 const config = JSON.parse(readFileSync(fileURLToPath(new URL("../../../config/release.staging.json", import.meta.url)), "utf8"));
 const approved = config.publicCardPool.cardCount;
 const { browser, base, errors } = await openBrowser();
@@ -32,7 +43,7 @@ try {
   if (pwaManifest.display !== "standalone" || pwaManifest.orientation !== "landscape" || pwaManifest.icons?.length < 2) throw new Error("PWA install contract is invalid");
 
   await page.goto(base.toString(), { waitUntil: "networkidle" });
-  await page.waitForFunction(async () => Boolean(await navigator.serviceWorker?.getRegistration?.()));
+  await untilAsync(page, async () => Boolean(await navigator.serviceWorker?.getRegistration?.()), "the service worker is registered");
   if (await page.evaluate(() => window.__SIMPLE_ZEKE_E2E__ !== undefined)) throw new Error("public build exposes a hidden E2E hook");
   if (errors.length || external.size) throw new Error(`runtime boundary failed: ${JSON.stringify({ errors, external: [...external] })}`);
   await context.close();
