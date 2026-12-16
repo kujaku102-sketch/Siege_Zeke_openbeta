@@ -37,19 +37,19 @@ async function shellReady() {
   return [...SHELL_HREFS].every((href) => cached.has(href));
 }
 
-// A file under /assets/ is named by its content's hash: one a shell already holds under the same address (an earlier
+// A file Vite emitted is named by its content's hash: one a shell already holds under the same address (an earlier
 // build's, or this build's own from the install, before the page turns the cache on) is copied from there, and only
-// the rest is fetched. The pages and other unhashed files are always fetched. Anything failing leaves no shell, as before.
-// Hashed is the bundler's name (<name>-<8 characters>.<ext>) with no query: public/assets keeps its own names, which may
-// hold new content under an old name (the icons with ?v= are fetched for the query; the others fail the pattern).
-const hashedAsset = (href) => { const url = new URL(href); return url.pathname.startsWith("/assets/") && !url.search && /-[A-Za-z0-9_-]{8}\.[A-Za-z0-9]+$/.test(url.pathname); };
+// the rest is fetched. The pages and every other file are always fetched. Anything failing leaves no shell, as before.
+// Which files those are comes from the build (the list of Vite's own bundle), not from how a name looks:
+// public/assets keeps its own names, which may hold new content under an old name, so they are never in it.
+const IMMUTABLE_HREFS = new Set(__SZ_IMMUTABLE_URLS__.map((url) => new URL(url, self.registration.scope).href));
 async function heldShellFiles() {
   const found = new Map();
   for (const name of await caches.keys()) {
     if (!name.startsWith("sz-pwa-shell-")) continue;
     const cache = await caches.open(name);
     for (const href of SHELL_HREFS) {
-      if (found.has(href) || !hashedAsset(href)) continue;
+      if (found.has(href) || !IMMUTABLE_HREFS.has(href)) continue;
       const response = await cache.match(href, { ignoreVary: true });
       // read now: this build's own shell is deleted before it is filled again
       if (response?.ok) found.set(href, { body: await response.arrayBuffer(), init: { status: response.status, statusText: response.statusText, headers: response.headers } });
