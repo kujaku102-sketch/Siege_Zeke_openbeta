@@ -456,9 +456,25 @@ export function mountRuntimeMatch({ root, session, viewerSeat, view = 'pc', aiSe
   const pointer = attachSurfacePointer({ root, listener, ui, act, render, latest: () => latest,
     schedule, cancel: timers.cancel, handDrag, handDock: () => handDock, selectionPeek, scenes, queueLayout,
     suppress: pointerId => { suppressedPointerId = pointerId; } });
-  // Escape closes the log, or steps back (a pick, a draft, a collapsed choice). The page hands it over too when the
-  // focus is on no control of the match (main.js): a tap on the log's text or the bare board leaves it on <body>.
-  const escape = () => latest?.model.ui.logOpen ? act(ui.toggleLog()) : act(ui.back());
+  // Escape closes what stands in front, one thing a press, in the order they stack: the card's picture, the log,
+  // the user's ability or profile, the menu, then a choice steps back (a pick, a draft), then the zone reference,
+  // the picked card's popup, and last the card detail. The page hands it over too when the focus is on no control
+  // of the match (main.js): a tap on the log's text or the bare board leaves it on <body>.
+  const escape = () => {
+    const value = latest;
+    if (!value) return;
+    const shown = value.model.ui;
+    if (value.artRef) return act(ui.closeArt());
+    if (shown.logOpen) return act(ui.toggleLog());
+    if (value.uniqueSeat) return act(ui.closeUnique());
+    if (value.profileSeat) return act(ui.closeProfile());
+    if (shown.menuOpen) return act(ui.toggleMenu());
+    if (value.request && !value.collapsed) return act(ui.back());
+    if (value.zoneView) return act(ui.closeZone());
+    if (shown.selectedCardRef || value.plan) return act(ui.back());
+    if (shown.detailCardRef) return act(ui.closeDetail());
+    return act(ui.back());
+  };
   listener('keydown', event => {
     if ((event.key === 'ArrowRight' || event.key === 'ArrowLeft') && event.target.closest?.('.live-guide')) {
       event.preventDefault(); turnGuidePage(event.key === 'ArrowRight' ? 1 : -1); return;
