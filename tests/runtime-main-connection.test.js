@@ -316,7 +316,7 @@ test('public owner/opponent/mounted detail preserves location and complete layer
   const ui=createMatchUiController({session,viewerSeat:'a'}).value,read=ui.selectCard(host,true).value;
   assert.equal(read.inspection,null);
   const html=runtimeGameHtml(read.model,read);
-  assert.match(html,/<dd>front<\/dd>/);assert.match(html,/レイヤー 2/);assert.match(html,/アームズバンド・ジャケット/);
+  assert.match(html,/<dd>フロント<\/dd>/);assert.match(html,/レイヤー 2/);assert.match(html,/アームズバンド・ジャケット/);
   const mounted=ui.selectCard(code,true).value;assert.equal(mounted.inspection,null);assert.match(runtimeGameHtml(mounted.model,mounted),/mounted/);
   const otherRef=session.port('b').value.query().value.observation.seats[0].front.cards[0].cardRef;
   const foreign=ui.switchViewer('b');assert.equal(foreign.ok,true);
