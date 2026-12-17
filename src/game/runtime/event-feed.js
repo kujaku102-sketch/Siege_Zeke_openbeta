@@ -2,6 +2,7 @@ import { projectAuthorityView } from './projection.js';
 import { committedRecord } from './basis.js';
 import { runtimePlanningReads } from './command-bridge.js';
 import { buildRequiredInput } from './required-input.js';
+import { runtimeReadIdentityIndex } from './read-context.js';
 
 // This is an output projector, not a second rules engine. Never copy an engine
 // event wholesale: its UID, target, continuation and private payload are local.
@@ -33,6 +34,17 @@ function publicCards(authority, viewerSeat) {
   }
   return { view: view.value, byUid };
 }
+
+// A card that is in the middle of its own resolution (a spell between the hand and the trash, a response being resolved...) is in no zone: the identity
+// index of the state gives it the location kind 'inflight'. The instance ids of such cards in an authority.
+function inflightInstances(authority) {
+  const index = committedRecord(authority)?.index ?? runtimeReadIdentityIndex(authority.engineState);
+  if (!index?.ok) return new Set();
+  return new Set(index.value.entries.filter(entry => entry.location.kind === 'inflight').map(entry => entry.identity.instanceId));
+}
+
+// The actions that execute a card from the hand onto the board.
+const EXECUTING_ACTIONS = new Set(['executeCard', 'executeLayered', 'mountCard']);
 
 function cardSummary(card) {
   if (!card) return null;
@@ -203,7 +215,8 @@ export function projectRuntimeEventBatch(before, after, command, receipt, viewer
         target: { kind: 'user', seatId: actorSeat }, amount: event.amount,
         before: event.strBefore, after: event.strAfter });
     } else if (event.type === 'incident_triggered') {
-      defer(place, 'incident_triggered', { actorSeat, turnNumber,
+      // the engine draws first, then raises the incident: the incident row goes ahead of the draw it brings
+      defer(fresh[place - 1]?.type === 'card_drawn' && fresh[place - 1].playerId === event.drawerId ? place - 0.75 : place, 'incident_triggered', { actorSeat, turnNumber,
         target: { kind: 'user', seatId: actorSeat }, drawerSeat: seat(event.drawerId), threshold: event.threshold,
         before: event.strBefore, after: event.strAfter });
     } else if (event.type === 'security_rested' && card) {
@@ -234,6 +247,32 @@ export function projectRuntimeEventBatch(before, after, command, receipt, viewer
     return Boolean(chain) && chain[0][0] === from && chain.at(-1)[1] === to && chain.every((link, index) => index === 0 || chain[index - 1][1] === link[0]);
   };
   threadTag = commandItem;
+  // The command that executed a card: a card that is executed from the hand may wait for a choice (the extra cost, for one) before it is placed, and
+  // the placement is then a later command's move. The move that publishes the executed card (from the hand to the board, face up) tells which command
+  // executed it (executedBy), so a row of that command that could not name the card (it was still hidden in the hand) can be told from the move.
+  // Only the card's own move carries it, and only once it is public: nothing is added to a row from before.
+  const instanceOfUid = new Map([...physicalCards(after), ...physicalCards(before)].map(([instanceId, card]) => [card.uid, instanceId]));
+  const refInstance = (referenceState, seatId, cardRef) => referenceState.entries.find(entry => entry.viewerSeat === seatId && entry.cardRef === cardRef)?.identity.instanceId;
+  const executorOf = uid => {
+    const instanceId = instanceOfUid.get(uid);
+    if (!instanceId) return null;
+    if (EXECUTING_ACTIONS.has(command.action.type) && refInstance(before.referenceState, command.actorSeat, command.action.cardRef) === instanceId) return receipt.commandId;
+    const entries = before.journal?.entries ?? [];
+    for (let index = entries.length - 1; index >= 0 && index >= entries.length - 60; index -= 1) {
+      const entry = entries[index];
+      if (entry.receipt?.status !== 'accepted') continue;
+      let action;
+      try { action = JSON.parse(entry.canonicalPayload)?.action; } catch { continue; }
+      if (EXECUTING_ACTIONS.has(action?.type) && refInstance(before.referenceState, entry.actorSeat, action.cardRef) === instanceId) return entry.commandId;
+    }
+    return null;
+  };
+  const executedBy = (uid, card, from) => {
+    if (card.faceDown || card.location?.kind !== 'board' || !['unobserved', 'zone'].includes(from?.kind) || from.kind === 'zone' && from.zone !== 'hand') return {};
+    const id = executorOf(uid);
+    return id ? { executedBy: id } : {};
+  };
+  const inflightAfter = inflightInstances(after);
   // A card that comes into view from a hidden hand is still known to come from that hand:
   // the hand's public count drops by one. Only the counts are read, never the hand itself.
   const handLeft = new Map(first.view.seats.map(item => [item.seatId,
@@ -247,13 +286,14 @@ export function projectRuntimeEventBatch(before, after, command, receipt, viewer
   for (const [uid, card] of last.byUid) {
     const previous = first.byUid.get(uid);
     if (!previous) {
+      const from = card.location?.zone === 'hand' ? { kind: 'unobserved' } : hiddenOrigin(card);
       defer(placeOfNewHandCard(uid, card), 'card_moved', { source: null, target: cardSummary(card),
-        from: card.location?.zone === 'hand' ? { kind: 'unobserved' } : hiddenOrigin(card), to: structuredClone(card.location) });
+        from, to: structuredClone(card.location), ...executedBy(uid, card, from) });
       continue;
     }
     if (JSON.stringify(previous.location) !== JSON.stringify(card.location)) {
       defer(placeOfNewHandCard(uid, card), 'card_moved', { source: cardSummary(previous), target: cardSummary(card),
-        from: structuredClone(previous.location), to: structuredClone(card.location) });
+        from: structuredClone(previous.location), to: structuredClone(card.location), ...executedBy(uid, card, previous.location) });
     }
     if (card.faceDown || previous.faceDown) continue;
     for (const metric of ['currentAtk', 'currentStr', 'currentCost']) {
@@ -263,7 +303,8 @@ export function projectRuntimeEventBatch(before, after, command, receipt, viewer
     }
   }
   for (const [uid, previous] of first.byUid) {
-    if (!last.byUid.has(uid)) defer(placeOfMove(uid), 'card_moved', { source: cardSummary(previous), target: null,
+    // A card in the middle of its own resolution (the spell being resolved) is not in a hidden zone: it is not shown as having gone there.
+    if (!last.byUid.has(uid) && !inflightAfter.has(instanceOfUid.get(uid))) defer(placeOfMove(uid), 'card_moved', { source: cardSummary(previous), target: null,
       from: structuredClone(previous.location), to: { kind: 'unobserved' } });
   }
   flushDeferred();
