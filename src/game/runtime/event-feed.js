@@ -56,6 +56,9 @@ export function projectRuntimeEventBatch(before, after, command, receipt, viewer
   const actionSource = sourceUid ? known(sourceUid) : null;
   const events = [];
   let threadTag = {};
+  // A command that ends a turn and starts the next (the turn-end confirmation) holds rows of both turns: what happened before the next
+  // turn started is the ending turn's (its number is the one the command began in), the rest is the new turn's.
+  const turnBefore = first.view.turnNumber;
   // A new thread opens right before its first own row, after whatever set it off.
   let announceThread = null;
   const openThread = () => {
@@ -77,8 +80,19 @@ export function projectRuntimeEventBatch(before, after, command, receipt, viewer
   // first. Where two rows have the same place, their order is the order they were found in.
   const deferred = [];
   const defer = (place, type, fields = {}) => { deferred.push({ place, order: deferred.length, tag: threadTag, type, fields }); };
+  let turnStartPlace = null, turnChanged = false;
   const flushDeferred = () => {
-    for (const row of deferred.sort((x, y) => x.place - y.place || x.order - y.order)) { threadTag = row.tag; emit(row.type, row.fields); }
+    // A change of a card's stat that comes of a layer put under it or taken from it follows that move.
+    for (const row of deferred) {
+      if (row.type !== 'stat_changed' || !row.fields.target?.cardRef) continue;
+      for (const move of deferred) if (move.type === 'card_moved' && (move.fields.to?.hostRef === row.fields.target.cardRef
+        || move.fields.from?.hostRef === row.fields.target.cardRef)) row.place = Math.max(row.place, move.place + 0.01);
+    }
+    for (const row of deferred.sort((x, y) => x.place - y.place || x.order - y.order)) {
+      threadTag = row.tag;
+      // rows of an event carry the turn of the event; the rows found by comparing states before the new turn started are the old turn's
+      emit(row.type, turnChanged && row.fields.turnNumber === undefined && row.place < turnStartPlace ? { ...row.fields, turnNumber: turnBefore } : row.fields);
+    }
     deferred.length = 0;
   };
   // A trigger thread resolves simultaneous triggers one by one. Engine trigger ids stay
@@ -102,9 +116,14 @@ export function projectRuntimeEventBatch(before, after, command, receipt, viewer
   // Opponent installing a private hand card does not disclose its identity.
   threadTag = sameThread && threadOpenBefore ? commandItem : {};
   // Whether the other user kept or redrew is not public, so they only learn that a decision was made.
+  const fresh = (after.engineState.events ?? []).filter(event => {
+    const serial = Number(String(event.id).replace(/^EV-/, ''));
+    return Number.isSafeInteger(serial) && serial > (before.engineState.triggerSerial ?? 0);
+  });
   const opening = ['openingMulligan', 'keepOpeningHand'].includes(command.action.type) && viewerSeat !== command.actorSeat;
+  const turnEnds = fresh.some(event => event.type === 'turn_ended') && turnBefore !== last.view.turnNumber;
   emit('action_committed', { actionType: opening ? 'openingDecision' : command.action.type,
-    source: cardSummary(actionSource) });
+    source: cardSummary(actionSource), ...(turnEnds ? { turnNumber: turnBefore } : {}) });
   threadTag = {};
   if (threadAfter?.items && (threadAfter.id !== threadBefore?.id || !threadBefore?.items)) announceThread = () => {
     const tag = threadTag;
@@ -115,17 +134,19 @@ export function projectRuntimeEventBatch(before, after, command, receipt, viewer
       card: subject(item.trigger?.source?.card?.uid), timing: item.eventType ?? null })) });
     threadTag = tag;
   };
-  const fresh = (after.engineState.events ?? []).filter(event => {
-    const serial = Number(String(event.id).replace(/^EV-/, ''));
-    return Number.isSafeInteger(serial) && serial > (before.engineState.triggerSerial ?? 0);
-  });
+  turnChanged = turnEnds;
+  // The new turn's own row comes right after the turn's end (the engine raises its event after the turn-start draw and effects).
+  const endedAt = fresh.findIndex(event => event.type === 'turn_ended');
+  const startedAt = fresh.findIndex(event => event.type === 'turn_started');
+  if (startedAt >= 0) turnStartPlace = endedAt >= 0 ? endedAt + 0.25 : startedAt;
+  const turnSeat = startedAt >= 0 ? seat(fresh[startedAt].playerId) : null;
   for (const [place, event] of fresh.entries()) {
     const itemRef = event.threadItemId ? threadItemRef(event.threadId, event.threadItemId) : null;
     threadTag = itemRef ? { threadId: event.threadId, threadItemId: itemRef } : {};
     const actorSeat = seat(event.playerId) ?? command.actorSeat;
     const turnNumber = event.turnNumber ?? last.view.turnNumber;
     const card = subject(event.cardUid);
-    if (event.type === 'turn_started') defer(place, 'turn_started', { actorSeat, turnNumber });
+    if (event.type === 'turn_started') defer(turnStartPlace, 'turn_started', { actorSeat, turnNumber });
     else if (event.type === 'attack_declared') {
       const target = subject(event.targetUid) ?? (['player-fortress', 'ai-fortress'].includes(event.targetUid)
         ? { kind: 'user', seatId: after.metadata.seatIds.find(id => id !== actorSeat) } : null);
@@ -197,6 +218,10 @@ export function projectRuntimeEventBatch(before, after, command, receipt, viewer
     for (const uid of [event.cardUid, ...(event.cardUids ?? [])]) if (typeof uid === 'string') movedAt.set(uid, place);
   }
   const placeOfMove = uid => movedAt.has(uid) ? movedAt.get(uid) + 0.5 : -0.5;
+  // The draw of the turn start has no event of its own (it is not a card_drawn, which would set off draw triggers): a card that comes into the hand
+  // of the user whose turn starts, with no event moving it, is that draw and follows the turn's row.
+  const placeOfNewHandCard = (uid, card) => !movedAt.has(uid) && turnStartPlace !== null && card.location?.zone === 'hand' && card.location.seatId === turnSeat
+    ? turnStartPlace + 0.1 : placeOfMove(uid);
   // the STR change a damage row of this command already shows (the strBefore/strAfter of its events, in order): the same change is not a row of its own
   const strChains = new Map();
   for (const row of deferred) {
@@ -222,12 +247,12 @@ export function projectRuntimeEventBatch(before, after, command, receipt, viewer
   for (const [uid, card] of last.byUid) {
     const previous = first.byUid.get(uid);
     if (!previous) {
-      defer(placeOfMove(uid), 'card_moved', { source: null, target: cardSummary(card),
+      defer(placeOfNewHandCard(uid, card), 'card_moved', { source: null, target: cardSummary(card),
         from: card.location?.zone === 'hand' ? { kind: 'unobserved' } : hiddenOrigin(card), to: structuredClone(card.location) });
       continue;
     }
     if (JSON.stringify(previous.location) !== JSON.stringify(card.location)) {
-      defer(placeOfMove(uid), 'card_moved', { source: cardSummary(previous), target: cardSummary(card),
+      defer(placeOfNewHandCard(uid, card), 'card_moved', { source: cardSummary(previous), target: cardSummary(card),
         from: structuredClone(previous.location), to: structuredClone(card.location) });
     }
     if (card.faceDown || previous.faceDown) continue;
