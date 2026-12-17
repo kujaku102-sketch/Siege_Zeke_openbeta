@@ -104,6 +104,22 @@ export function moveText(event, cardName) {
 export const seatOf = event => event.type === 'card_moved'
   ? event.to?.seatId ?? event.from?.seatId ?? event.actorSeat : event.actorSeat;
 
+// A card executed from a hidden hand is not named by its own row: it was still hidden when the row came (a choice
+// held it in the hand). The move that later shows it on the board carries that command (executedBy); from then on
+// the row is headed by the card the move showed. Nothing else names it: before that move the row stays nameless.
+const EXECUTIONS = new Set(['executeCard', 'executeLayered', 'mountCard']);
+export function withExecutedCards(events) {
+  const shown = new Map();
+  for (const event of events) if (event.type === 'card_moved' && event.executedBy && event.target?.kind === 'card'
+    && !event.target.faceDown && event.target.name) shown.set(`${event.executedBy}|${seatOf(event)}`, event.target);
+  if (!shown.size) return events;
+  return events.map(event => {
+    const card = event.type === 'action_committed' && !event.source && EXECUTIONS.has(event.actionType)
+      ? shown.get(`${event.commandId}|${event.actorSeat}`) : null;
+    return card ? { ...event, source: card } : event;
+  });
+}
+
 // One log row: a type tag, who did it, a short line and the numbers as badges.
 export function logEntry(event, viewerSeat) {
   const name = value => value?.kind === 'user' ? (value.seatId === viewerSeat ? '自分のユーザー' : '相手ユーザー')
@@ -143,7 +159,7 @@ export function runtimeLogRows(events, viewerSeat) {
   const rows = [];
   let thread = null;
   const repeated = repeatedStatIds(events);
-  for (const event of events) {
+  for (const event of withExecutedCards(events)) {
     if (repeated.has(event.eventId)) continue;
     if (thread && (event.type === 'choice_required' || event.type === 'choice_resolved')) continue;
     if (event.type === 'action_committed' && event.actionType === 'answerChoice') continue;

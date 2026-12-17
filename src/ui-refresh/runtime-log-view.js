@@ -2,7 +2,7 @@ import { CARD_ART_THUMB as CARD_ART } from '../data/card-art-thumb.js';
 import { CARD_LIBRARY } from '../data/cards.js';
 import { abilityBadgeDefinition } from '../data/ability-badges.js';
 // The log's words live in a module with no imports, so a server can build the match log from them.
-import { logEntry, seatOf, repeatedStatIds, rowCard } from './runtime-log-rows.js';
+import { logEntry, seatOf, repeatedStatIds, rowCard, withExecutedCards } from './runtime-log-rows.js';
 export { runtimeLogRows } from './runtime-log-rows.js';
 import { onlineResultReason } from './online-screens-view.js';
 
@@ -48,6 +48,7 @@ function triggerEffectHtml(card, timing, side) {
 // one, is boxed from thread_started to thread_resolved, each trigger's rows under its own
 // numbered card. freshIds marks rows that arrived since the last render.
 export function runtimeLogBodyHtml(events, viewerSeat, freshIds = new Set()) {
+  events = withExecutedCards(events);
   let html = '';
   let previousTurn = null;
   let head = null;
