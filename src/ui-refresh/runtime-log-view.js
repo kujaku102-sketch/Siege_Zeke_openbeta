@@ -2,7 +2,7 @@ import { CARD_ART_THUMB as CARD_ART } from '../data/card-art-thumb.js';
 import { CARD_LIBRARY } from '../data/cards.js';
 import { abilityBadgeDefinition } from '../data/ability-badges.js';
 // The log's words live in a module with no imports, so a server can build the match log from them.
-import { logEntry, seatOf } from './runtime-log-rows.js';
+import { logEntry, seatOf, repeatedStatIds, rowCard } from './runtime-log-rows.js';
 export { runtimeLogRows } from './runtime-log-rows.js';
 import { onlineResultReason } from './online-screens-view.js';
 
@@ -54,7 +54,9 @@ export function runtimeLogBodyHtml(events, viewerSeat, freshIds = new Set()) {
   let thread = null;
   const openingCommands = new Set(events.filter(event => event.type === 'action_committed' && OPENING_ACTIONS.has(event.actionType)).map(event => event.commandId));
   const started = new Set();
+  const repeated = repeatedStatIds(events);
   for (const event of events) {
+    if (repeated.has(event.eventId)) continue;
     // Inside a thread the effect line already says what runs; the wait/resolve pairs are noise.
     if (thread && (event.type === 'choice_required' || event.type === 'choice_resolved')) continue;
     // What was picked shows in the rows that follow, so the answer itself is not logged.
@@ -95,8 +97,8 @@ export function runtimeLogBodyHtml(events, viewerSeat, freshIds = new Set()) {
       head = { commandId: null, side, source: item.card };
     }
     const child = !entry.system && (item ? true : head?.commandId === event.commandId && head.side === side);
-    if (!child && !item) head = entry.system ? null : { commandId: event.commandId, side, source: event.source ?? event.target };
-    const source = event.source ?? event.target;
+    const source = rowCard(event);
+    if (!child && !item) head = entry.system ? null : { commandId: event.commandId, side, source };
     const art = source?.faceDown ? null : CARD_ART[source?.definitionId];
     // A move sentence already names its card.
     const sameSource = child && (event.type === 'card_moved' || source?.cardRef && source.cardRef === head?.source?.cardRef);

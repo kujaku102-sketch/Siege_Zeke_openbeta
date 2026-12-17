@@ -67,6 +67,9 @@ export function createLogSync(root) {
     }
     if (!logState.open) {
       patchRegion(root,'log',runtimeLogHtml(value.log,viewer));
+      // The log opens at its newest row; the older ones are above it.
+      const opened = root.querySelector('[data-live-region="log"] .r2-log-scroll');
+      if (opened) opened.scrollTop = opened.scrollHeight;
       logState = { open: true, ids: new Set(value.log.map(event => event.eventId)), previousTurn: lastTurn };
       return;
     }

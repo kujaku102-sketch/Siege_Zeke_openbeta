@@ -7,6 +7,7 @@ import { selectionRequestHtml, selectionEyeHtml, isBoardPick, isBoardSlotRequest
 import { requiredSelectionRequest } from '../game/runtime/selection-contract.js';
 import { validSelectionAnswer } from '../game/runtime/selection-contract.js';
 import { runtimeLogHtml, runtimeResultHtml } from './runtime-log-view.js';
+import { zoneNames } from './runtime-log-rows.js';
 import { openingHtml, openingPhase } from './opening-view.js';
 import { cardEffectHtml } from '../ui/ability-help.js';
 import { abilityTextHtml } from '../ui/ability-help.js';
@@ -39,6 +40,9 @@ function badges(card) {
   }).join('')}</div>`;
 }
 
+// What a card button reads aloud: its name first, then the numbers the face shows (the text stays its hover title).
+const cardSpeech = (card, cost) => `${card.definition.name}（${card.definition.category} コスト${cost}${card.definition.atk === null ? '' : ` ATK ${card.computed.currentAtk} STR ${card.computed.currentStr}`}）`;
+
 function runtimeCardHtml(card, zone) {
   if (card.faceDown) return `<button class="card card-back${card.interaction.targetActionIds.length ? ' targetable' : ''}" data-card-ref="${esc(card.cardRef)}" aria-label="裏向きカード"></button>`;
   const attack = card.interaction.attackReady ? ` attack-ready${card.interaction.attackStyle === 'contact' ? '-contact' : ''}` : '';
@@ -51,7 +55,7 @@ function runtimeCardHtml(card, zone) {
   const currentCost = zone === 'hand' && card.definition.category === 'Script' ? 0 : card.computed.currentCost;
   const costTrend = currentCost < Number(card.definition.cost ?? 0) ? 'down' : currentCost > Number(card.definition.cost ?? 0) ? 'up' : 'base';
   const shield = card.interaction.securityShield ? `<span class="card-security-shield is-${card.interaction.securityShield}" aria-hidden="true"><svg viewBox="0 0 80 96"><path d="M40 4 72 17v30c0 21-13 35-32 45C21 82 8 68 8 47V17Z"/><path d="M40 12 64 22v25c0 16-9 27-24 36C25 74 16 63 16 47V22Z"/><path d="M40 17v61M22 47h36"/></svg></span>` : '';
-  return `<button class="card color-${colorClass(card.definition.color)}${card.status.sleep ? ' sleep' : ''}${card.status.residentActive ? ' resident-active' : ''}${attack}${card.interaction.securityGuard ? ' security-guard' : ''}${card.interaction.selected ? ' selected' : ''}${card.interaction.targetActionIds.length ? ' targetable' : ''}" data-card-ref="${esc(card.cardRef)}" data-card-id="${esc(card.definition.id)}" data-seat="${esc(card.controllerSeat)}" data-category="${esc(card.definition.category)}" data-zone="${esc(zone)}" title="${esc(card.definition.text)}"><div class="card-top"><span class="cost cost-${costTrend}" data-vfx-anchor="hand-cost" data-owner="${esc(card.controllerSeat)}">${currentCost}</span><span class="category">${esc(card.definition.category)}</span></div><div class="card-visual ${CARD_ART[card.definition.id] ? 'has-art' : 'no-art'}">${cardArt(card)}</div><strong class="card-name">${esc(card.definition.name)}</strong>${badges(card)}<p class="card-rules-preview">${esc(card.definition.text)}</p>${card.mounted.length ? `<div class="mounted">LAYER ${card.mounted.length + 1}</div>` : ''}${stats}${shield}</button>`;
+  return `<button class="card color-${colorClass(card.definition.color)}${card.status.sleep ? ' sleep' : ''}${card.status.residentActive ? ' resident-active' : ''}${attack}${card.interaction.securityGuard ? ' security-guard' : ''}${card.interaction.selected ? ' selected' : ''}${card.interaction.targetActionIds.length ? ' targetable' : ''}" data-card-ref="${esc(card.cardRef)}" data-card-id="${esc(card.definition.id)}" data-seat="${esc(card.controllerSeat)}" data-category="${esc(card.definition.category)}" data-zone="${esc(zone)}" aria-label="${esc(cardSpeech(card, currentCost))}" title="${esc(card.definition.text)}"><div class="card-top"><span class="cost cost-${costTrend}" data-vfx-anchor="hand-cost" data-owner="${esc(card.controllerSeat)}">${currentCost}</span><span class="category">${esc(card.definition.category)}</span></div><div class="card-visual ${CARD_ART[card.definition.id] ? 'has-art' : 'no-art'}">${cardArt(card)}</div><strong class="card-name">${esc(card.definition.name)}</strong>${badges(card)}<p class="card-rules-preview">${esc(card.definition.text)}</p>${card.mounted.length ? `<div class="mounted">LAYER ${card.mounted.length + 1}</div>` : ''}${stats}${shield}</button>`;
 }
 
 // A name that wraps is set so its two lines fit the name band (two lines need a little more than two font sizes, so at
@@ -136,9 +140,38 @@ function visibleCards(model) {
 // The detail's art, inside a <picture> that holds its focus and zoom (the img inherits them). The picture lays out as
 // nothing (display:contents) except in the card detail's scrolling body, where it is the art's own box and carries
 // the black veil that darkens the art as the text rises (hud-skin.css).
+// The small picture (already loaded for the hand and the board) stands in the frame at once and gives it its height;
+// the full one is laid over it and covers it once it arrives (V11: the frame stayed empty for about a second).
 function detailArtImage(card,profile) {
   if (!CARD_ART[card.definition.id]) return cardArt(card,'detail-art-image',false,true);
-  return `<picture class="detail-art-shade" style="--art-focus-x:${profile.focusX}%;--art-focus-y:${profile.focusY}%;--art-zoom:${profile.zoom}">${cardArt(card,'detail-art-image',true,true)}</picture>`;
+  const thumb = CARD_ART_THUMB[card.definition.id];
+  const under = thumb && thumb !== CARD_ART[card.definition.id] ? cardArt(card,'detail-art-image detail-art-thumb',true,false).replace(' loading="lazy"','') : '';
+  return `<picture class="detail-art-shade${under ? ' has-thumb' : ''}" style="--art-focus-x:${profile.focusX}%;--art-focus-y:${profile.focusY}%;--art-zoom:${profile.zoom}">${under}${cardArt(card,`detail-art-image${under ? ' detail-art-full' : ''}`,true,true)}</picture>`;
+}
+
+// Where a card is, in the rulebook's words (3. フィールド構造), as the log says it.
+const detailPlace = card => card.location?.kind === 'mounted' ? 'レイヤー' : zoneNames[card.location?.zone] ?? card.location?.zone ?? '一時確認';
+// What the runtime's own rows (付与・残数) leave out (V14): a mounted Code's or another lasting effect's ATK/STR, read as
+// what the current values hold beyond the printed ones and the rows already listed, and an ability the card has but
+// does not print and no row names (a mount's [コンタクト]).
+function lastingRows(card) {
+  const rows = card.computed.components ?? [], signed = value => value > 0 ? `+${value}` : String(value);
+  const listed = tone => rows.filter(row => row.tone === tone).reduce((sum, row) => sum + (Number(row.value) || 0), 0);
+  const note = card.mounted.length ? 'マウント・継続効果' : '継続効果';
+  const extra = [];
+  if (card.definition.atk !== null && card.definition.atk !== undefined) {
+    const atk = card.computed.currentAtk - Number(card.definition.atk) - listed('atk'), str = card.computed.maxStr - Number(card.definition.str) - listed('str');
+    if (atk) extra.push({ label: 'ATK', value: signed(atk), note, abilityName: null, tone: 'atk' });
+    if (str) extra.push({ label: 'STR', value: signed(str), note, abilityName: null, tone: 'str' });
+  }
+  const named = new Set(rows.map(row => row.abilityName).filter(Boolean));
+  for (const badge of card.computed.badges ?? []) {
+    if (['BACKUP', 'LOAD'].includes(badge.name) || named.has(badge.name)) continue;
+    const { label } = abilityBadgeDefinition(badge.name);
+    if (String(card.definition.text ?? '').includes(`[${label}`) || String(card.definition.text ?? '').includes(`［${label}`)) continue;
+    extra.push({ label, value: '', note: `付与・${note}`, abilityName: badge.name, tone: '' });
+  }
+  return [...rows, ...extra];
 }
 
 function detailHtml(model,presentation) {
@@ -149,11 +182,15 @@ function detailHtml(model,presentation) {
     && inspection.viewerSeat === model.match.viewerSeat && inspection.revision === model.match.revision
     ? {...inspection,mounted:[]} : null;
   if (!card) return '';
+  // A card with no ATK/STR (a spell, a Code) shows none, a card off the field no sleep/standby, and no empty class row (V12).
+  const statless = card.definition.atk === null || card.definition.atk === undefined;
+  const onField = ['front', 'back'].includes(card.location?.zone) && card.location?.kind !== 'mounted';
+  const classes = card.definition.classes ?? [];
   const profile = cardArtProfile(card.definition);
   const art = `<${CARD_ART[card.definition.id] ? 'button data-runtime-art="'+esc(card.cardRef)+'"' : 'div'} class="detail-art color-${colorClass(card.definition.color)} art-${profile.orientation} ${CARD_ART[card.definition.id] ? 'has-art' : ''}">${detailArtImage(card,profile)}<span>ARTWORK / EXPAND</span><small>${esc(card.definition.id)}</small></${CARD_ART[card.definition.id] ? 'button' : 'div'}>`;
   // The frame takes the card's color; everything else wears the shared panel look. The head and the card's name
   // stay put at the top; the art and the text below them scroll (.detail-body; 文豪, 2026-11-07: 「固定に変えていく」).
-  return `<aside class="r2-detail cp-panel cp-card" data-card-color="${colorClass(card.definition.color)}" data-card-id="${esc(card.definition.id)}" aria-label="カード詳細">${panelHeadHtml({ eyebrow: 'CARD INSPECTOR', sub: esc(card.definition.id), title: 'カード詳細', close: 'data-close-detail', closeLabel: 'カード詳細を閉じる' })}<div class="detail-heading"><span>${esc(card.definition.category)} / COST ${card.computed.currentCost}</span><h2>${esc(card.definition.name)}</h2></div><div class="detail-body" data-patch-keep="style">${art}<section class="card-inspector"><dl class="detail-grid"><div class="detail-location"><dt>場所</dt><dd>${esc(card.location?.zone ?? '一時確認')}</dd></div><div class="detail-state"><dt>状態</dt><dd>${card.status.sleep ? 'スリープ' : 'スタンバイ'}${card.status.residentActive ? ' / レジデント' : ''}</dd></div><div class="detail-atk"><dt>ATK</dt><dd>${card.computed.currentAtk}</dd></div><div class="detail-str"><dt>STR</dt><dd>${card.computed.currentStr} / ${card.computed.maxStr}${card.status.damage ? ` / ダメージ${card.status.damage}` : ''}</dd></div><div class="detail-class"><dt>クラス</dt><dd>${(card.definition.classes ?? []).map(name => `<span class="detail-class-tag">${esc(name)}</span>`).join('')}</dd></div></dl><section class="detail-section effect-text-section"><h3>効果テキスト</h3><p class="card-effect-copy">${cardEffectHtml(card.definition.text || '効果なし')}</p></section><section class="detail-section runtime-detail-section"><h3>付与・残数</h3>${runtimeComponentRowsHtml(card.computed.components,esc)}</section><section class="detail-section layer-detail-section"><h3>レイヤー ${card.mounted.length+1}</h3><ol>${[card,...card.mounted].map((layer,index) => `<li class="layer-${index === 0 ? 'top' : layer.location?.role ?? 'layered'}"><b>L${index+1}</b><span>${esc(layer.definition.name)}</span><small>${esc(layer.definition.category)}</small></li>`).join('')}</ol></section></section></div></aside>`;
+  return `<aside class="r2-detail cp-panel cp-card" data-card-color="${colorClass(card.definition.color)}" data-card-id="${esc(card.definition.id)}" aria-label="カード詳細">${panelHeadHtml({ eyebrow: 'CARD INSPECTOR', sub: esc(card.definition.id), title: 'カード詳細', close: 'data-close-detail', closeLabel: 'カード詳細を閉じる' })}<div class="detail-heading"><span>${esc(card.definition.category)} / COST ${card.computed.currentCost}</span><h2>${esc(card.definition.name)}</h2></div><div class="detail-body" data-patch-keep="style">${art}<section class="card-inspector"><dl class="detail-grid"><div class="detail-location"><dt>場所</dt><dd>${esc(detailPlace(card))}</dd></div>${onField ? `<div class="detail-state"><dt>状態</dt><dd>${card.status.sleep ? 'スリープ' : 'スタンバイ'}${card.status.residentActive ? ' / レジデント' : ''}</dd></div>` : ''}${statless ? '' : `<div class="detail-atk"><dt>ATK</dt><dd>${card.computed.currentAtk}</dd></div><div class="detail-str"><dt>STR</dt><dd>${card.computed.currentStr} / ${card.computed.maxStr}${card.status.damage ? ` / ダメージ${card.status.damage}` : ''}</dd></div>`}${classes.length ? `<div class="detail-class"><dt>クラス</dt><dd>${classes.map(name => `<span class="detail-class-tag">${esc(name)}</span>`).join('')}</dd></div>` : ''}</dl><section class="detail-section effect-text-section"><h3>効果テキスト</h3><p class="card-effect-copy">${cardEffectHtml(card.definition.text || '効果なし')}</p></section><section class="detail-section runtime-detail-section"><h3>付与・残数</h3>${runtimeComponentRowsHtml(lastingRows(card),esc)}</section><section class="detail-section layer-detail-section"><h3>レイヤー ${card.mounted.length+1}</h3><ol>${[card,...card.mounted].map((layer,index) => `<li class="layer-${index === 0 ? 'top' : layer.location?.role ?? 'layered'}"><b>L${index+1}</b><span>${esc(layer.definition.name)}</span><small>${esc(layer.definition.category)}</small></li>`).join('')}</ol></section></section></div></aside>`;
 }
 
 // mountCard puts the card under another Ob: マウント, not a second 実行 beside executeCard (文豪, 2026-11-03, M1).
@@ -279,7 +316,7 @@ export function runtimeGameRegions(model, presentation = {}, { includeRuntime = 
   // Both boards browse zones the same way: zone tabs, then own/opponent tabs.
   const drawer = viewedZone ? `<aside class="wf-drawer cp-panel" aria-label="${esc(presentation.zoneView.zone)}">${panelHeadHtml({ eyebrow: 'ZONE ACCESS', sub: 'REF.SYS', title: '領域参照', close: 'data-runtime-zone-close', closeLabel: '領域参照を閉じる' })}<div class="wf-reference-body">${zoneTabs}<section>${ownerTabs}<div class="admin-card-list">${viewedZone[presentation.zoneView.zone].cards.map(card => runtimeCardHtml(card, presentation.zoneView.zone)).join('') || '<p>カードなし</p>'}</div></section></div></aside>` : '';
   const activation = includeRuntime ? model.legalActions.find(item => item.kind === 'fixed' && item.action.type === 'activateAbility') : null;
-  const uniqueButton = includeRuntime ? `<button class="unique-effect${activation ? ' is-available' : ''}" data-runtime-unique="${esc(viewer.seatId)}">${activation && presentation.effectsEnabled ? `<span class="unique-particles">${'<i></i>'.repeat(13)}</span>` : ''}<span class="unique-effect-copy"><span class="unique-effect-eyebrow">UNIQUE EFFECT</span><strong class="unique-effect-name">${esc(viewer.user.abilityName)}</strong></span></button>` : '';
+  const uniqueButton = includeRuntime ? `<button class="unique-effect${activation ? ' is-available' : ''}" data-runtime-unique="${esc(viewer.seatId)}" aria-label="固有効果 ${esc(viewer.user.abilityName)}${activation ? '（起動できる）' : ''}">${activation && presentation.effectsEnabled ? `<span class="unique-particles">${'<i></i>'.repeat(13)}</span>` : ''}<span class="unique-effect-copy"><span class="unique-effect-eyebrow">UNIQUE EFFECT</span><strong class="unique-effect-name">${esc(viewer.user.abilityName)}</strong></span></button>` : '';
   const request = wants('selection') ? stagedRequest(presentation.request, presentation.stage, visibleCards(model), model.match.viewerSeat) : null;
   const flow = presentation.collapsed || !wants('selection') ? '' : effectFlowHtml(model, presentation, request);
   const selected = wants('selection') ? presentation.selection : null;

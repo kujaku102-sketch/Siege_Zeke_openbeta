@@ -67,8 +67,10 @@ export function createMatchUiController({ session, viewerSeat }) {
       if (!read.ok) return read;
       const built = createHtmlReadModelProjection(read.value);
       if (!built.ok) return built;
+      // A new revision (a play of one's own resolved, the other side moved, a turn began) leaves no card picked:
+      // the popup of the card played last would come back by itself on a board the player has not touched since.
       if (revision !== read.value.status.revision) {
-        inspection = null; artRef = null; ui.detailCardRef = null;
+        inspection = null; artRef = null; ui.detailCardRef = null; ui.selectedCardRef = null;
         draft = null; collapsed = false; ui.draft = null;
       }
       revision = read.value.status.revision;

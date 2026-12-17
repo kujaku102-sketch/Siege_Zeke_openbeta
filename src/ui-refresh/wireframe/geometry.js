@@ -1,6 +1,9 @@
 // Preview geometry only. Game legality and state remain owned by the runtime.
 // Coordinates are board-local; card shape, hit area and arrow anchors share this projection.
 export const CARD = Object.freeze({ width: 124, height: 198.4, pitch: 165 });
+// A card lying on its side in a board slot (asleep, or a Code/Plugin) is drawn this much smaller, so that two lying side
+// by side keep a gap: its long side (CARD.height) is wider than the slots' pitch (V10).
+export const LYING = (CARD.pitch - 9) / CARD.height;
 export const BOARD_CAMERA = Object.freeze({ distance: 12.4, fov: 38 });
 export function project(x, y, z = 0) {
   // Same camera as board-scene.js. SVG hit areas, cards and WebGL never use
@@ -17,18 +20,18 @@ export function rectangle(cx, cy, width, height, horizontal = false, z = 0) {
 }
 // Display thickness is exaggerated for readability, not a physical measurement.
 export const pileHeight = count => count > 0 ? Math.min(60, 4 + (count - 1) * 1.15) : 0;
-export function cardSolid(cx, cy, css = 'card-line', horizontal = false, count = 1) {
+export function cardSolid(cx, cy, css = 'card-line', horizontal = false, count = 1, scale = 1) {
   const height = pileHeight(count);
-  const bottom = rectangle(cx, cy, CARD.width, CARD.height, horizontal);
+  const bottom = rectangle(cx, cy, CARD.width * scale, CARD.height * scale, horizontal);
   if (!height) return `<polygon class="slot empty-pile" points="${points(bottom)}"/>`;
-  const top = rectangle(cx, cy, CARD.width, CARD.height, horizontal, height);
+  const top = rectangle(cx, cy, CARD.width * scale, CARD.height * scale, horizontal, height);
   const polygon = (corners, name) => `<polygon class="${name}" points="${points(corners)}"/>`;
   // Far sides first, front side last; the top face covers hidden edges.
   const sides = [[0,1],[3,0],[1,2],[2,3]].map(([a,b]) =>
     polygon([bottom[a],bottom[b],top[b],top[a]], 'solid-side')).join('');
   const seams = Array.from({length: Math.min(12, Math.max(0,count-1))});
   const lines = seams.map((_, i) => {
-    const layer = rectangle(cx,cy,CARD.width,CARD.height,horizontal,height*(i+1)/(seams.length+1));
+    const layer = rectangle(cx,cy,CARD.width*scale,CARD.height*scale,horizontal,height*(i+1)/(seams.length+1));
     return `<polyline class="solid-seam" points="${points([layer[1],layer[2],layer[3]])}"/>`;
   }).join('');
   return `<g class="card-solid" data-stack-count="${count}" data-stack-height="${height}">${sides}${lines}${polygon(top,css)}</g>`;

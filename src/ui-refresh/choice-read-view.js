@@ -44,6 +44,32 @@ export const isOffBoardPick = (request, cards = []) => request.constraints?.kind
     return card && !card.faceDown && (!option.cardRef || !BOARD_ZONES.includes(card.location?.zone));
   });
 
+// How many of the picked cards each condition holds. With exclusive conditions (a layered card's materials) one card
+// fills one condition only, as the runtime checks it (selection-contract.js): the conditions' minimums are filled
+// first, then the rest of the picks go where they still fit. A card both conditions accept is counted once.
+export function groupCounts(ids, groups, exclusive) {
+  if (!exclusive) return groups.map(group => ids.filter(id => group.optionIds.includes(id)).length);
+  const slots = groups.flatMap((group, index) => Array.from({ length: Math.min(group.maximum, ids.length) }, (_, at) =>
+    ({ group: index, mandatory: at < group.minimum, ids: new Set(group.optionIds) })));
+  const holder = new Map(), held = new Map();
+  const take = (slot, id) => { holder.set(slot, id); held.set(id, slot); };
+  const fillSlot = (slot, seen) => ids.some(id => {
+    if (!slots[slot].ids.has(id) || seen.has(id)) return false;
+    seen.add(id);
+    if (held.has(id) && !fillSlot(held.get(id), seen)) return false;
+    take(slot, id); return true;
+  });
+  const fillId = (id, seen) => slots.some((slot, index) => {
+    if (!slot.ids.has(id) || seen.has(index)) return false;
+    seen.add(index);
+    if (holder.has(index) && !fillId(holder.get(index), seen)) return false;
+    take(index, id); return true;
+  });
+  slots.forEach((slot, index) => { if (slot.mandatory) fillSlot(index, new Set()); });
+  for (const id of ids) if (!held.has(id)) fillId(id, new Set());
+  return groups.map((_, index) => [...holder.keys()].filter(slot => slots[slot].group === index).length);
+}
+
 export function selectionRequestHtml(request, { cards = [], answer = null, cardHtml = null, rowHtml = null, lead = '' } = {}) {
   const selected = new Set(answer?.optionIds ?? []);
   const c = request.constraints;
@@ -57,7 +83,8 @@ export function selectionRequestHtml(request, { cards = [], answer = null, cardH
     : isSinglePick(request) ? (c.minimum === 0 ? '1枚選ぶとすぐ決定（選ばないことも可）' : '1枚選ぶとすぐ決定')
     : c.kind === 'allocation' ? `合計 ${c.total} ／ 現在 ${(answer?.allocation ?? []).reduce((sum, row) => sum + row.amount, 0)}`
     : `${selected.size} ／ ${c.minimum}〜${c.maximum}枚${c.aggregate ? ` ・ 合計${c.aggregate.comparator}${c.aggregate.value}` : ''}`;
-  const groups = (c.groups ?? []).map((group, index) => `<p>条件${index + 1}：${answer?.optionIds?.filter(id => group.optionIds.includes(id)).length ?? 0} ／ ${group.minimum}〜${group.maximum}</p>`).join('');
+  const counts = groupCounts(answer?.optionIds ?? [], c.groups ?? [], c.assignment === 'exclusive');
+  const groups = (c.groups ?? []).map((group, index) => `<p>条件${index + 1}：${counts[index]} ／ ${group.minimum}〜${group.maximum}</p>`).join('');
   const list = Boolean(rowHtml) && isOffBoardPick(request, cards);
   // The list wears the same panel skin as the log and the other match panels.
   const head = list ? `<header class="cp-head"><div><small>CARD ACCESS <i>/ LIST</i></small><h2>${esc(requestTitle(request))}</h2></div>` : `<header><h2>${esc(requestTitle(request))}</h2>`;
@@ -66,11 +93,13 @@ export function selectionRequestHtml(request, { cards = [], answer = null, cardH
     // The card an option stands for (a deck card by its preview), so a tutorial can point at the pick it asks for.
     const cardId = (card && !card.faceDown ? card.definition?.id : null) ?? option.preview?.definitionId;
     const refs = `${option.cardRef ? ` data-card-ref="${esc(option.cardRef)}"` : ''}${cardId ? ` data-option-card-id="${esc(cardId)}"` : ''}`;
-    if (list) return `<div class="runtime-selection-option${selected.has(option.optionId) ? ' selected' : ''}"><button data-option-id="${esc(option.optionId)}" aria-pressed="${selected.has(option.optionId)}"${refs}>${rowHtml(card)}</button></div>`;
     const label = option.label ?? (card && !card.faceDown ? card.definition.name
       : option.zone ? `${option.zone}${option.slot ? ` ${option.slot}` : ''}` : option.kind ?? option.optionId);
+    // Read aloud by the card's name (a deck card by its preview), not by the art and the hidden peek inside.
+    const speech = ` aria-label="${esc(card?.faceDown ? '裏向きカード' : card?.definition?.name ?? option.preview?.name ?? label)}"`;
+    if (list) return `<div class="runtime-selection-option${selected.has(option.optionId) ? ' selected' : ''}"><button data-option-id="${esc(option.optionId)}" aria-pressed="${selected.has(option.optionId)}"${speech}${refs}>${rowHtml(card)}</button></div>`;
     const amount = answer?.allocation?.find(row => row.optionId === option.optionId)?.amount ?? 0;
-    return `<div class="runtime-selection-option${selected.has(option.optionId) ? ' selected' : ''}"><button data-option-id="${esc(option.optionId)}" aria-pressed="${selected.has(option.optionId)}"${refs}>${card && cardHtml ? cardHtml(card) : option.preview && cardHtml ? cardHtml({ faceDown: false, definition: { id: option.preview.definitionId, name: option.preview.name } }) : esc(label)}</button>${request.constraints.kind === 'allocation' ? `<input type="number" min="0" step="1" value="${amount}" data-allocation-option="${esc(option.optionId)}" aria-label="${esc(label)}の割り当て">` : ''}</div>`;
+    return `<div class="runtime-selection-option${selected.has(option.optionId) ? ' selected' : ''}"><button data-option-id="${esc(option.optionId)}" aria-pressed="${selected.has(option.optionId)}"${speech}${refs}>${card && cardHtml ? cardHtml(card) : option.preview && cardHtml ? cardHtml({ faceDown: false, definition: { id: option.preview.definitionId, name: option.preview.name } }) : esc(label)}</button>${request.constraints.kind === 'allocation' ? `<input type="number" min="0" step="1" value="${amount}" data-allocation-option="${esc(option.optionId)}" aria-label="${esc(label)}の割り当て">` : ''}</div>`;
   }).join('')}</div><footer><p>${esc(instructions)}</p>${groups}</footer></section>`;
 }
 
